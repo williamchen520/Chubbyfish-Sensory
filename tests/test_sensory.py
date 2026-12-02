@@ -100,6 +100,14 @@ class SensoryTest(unittest.TestCase):
         self.assertEqual(obs_voice.person_id, "p1")
         self.assertEqual(len(self.store.observations()), 2)
 
+    def test_doctor_reports_fallbacks(self):
+        from sensory import cli
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(cli.main(["doctor"]), 0)
+        self.assertIn('"backend": "image-fallback"', out.getvalue())
+        self.assertIn('"backend": "spectral-fallback"', out.getvalue())
+
     def test_fusion_conflict_is_unknown(self):
         self.store.add_person(Person(person_id="p1", display_name="Alice"))
         self.store.add_person(Person(person_id="p2", display_name="Bob"))

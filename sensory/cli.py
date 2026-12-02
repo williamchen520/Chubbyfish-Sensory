@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import audio as audio_module
+from . import capabilities as capabilities_module
 from . import vision as vision_module
 from .consent import ConsentError, ConsentManager
 from .identity import IdentityEngine
@@ -77,14 +78,21 @@ def cmd_enroll(args) -> int:
 
 def cmd_look(args) -> int:
     store = _store(args)
+    temp = ""
     try:
         consent = ConsentManager(store)
         consent.require("identity")
-        descriptor = vision_module.describe_image(args.image).to_dict()
+        source = args.image
+        if args.camera is not None:
+            source = vision_module.capture_camera(args.camera)
+            temp = source
+        descriptor = vision_module.describe_image(source).to_dict()
         observation = observe_face(store, consent, IdentityEngine(store), descriptor)
         _json({"observation": observation.to_dict()})
         return 0
     finally:
+        if temp:
+            Path(temp).unlink(missing_ok=True)
         store.close()
 
 
@@ -136,6 +144,31 @@ def cmd_fusion(args) -> int:
         return 0
     finally:
         store.close()
+
+
+def cmd_listen(args) -> int:
+    store = _store(args)
+    temp = ""
+    try:
+        consent = ConsentManager(store)
+        consent.require("identity")
+        temp = audio_module.record_microphone(args.seconds)
+        descriptor = audio_module.describe_wav(temp)
+        transcript = args.transcript or ""
+        if args.asr_command:
+            transcript = audio_module.run_asr(temp, args.asr_command)
+        observation = observe_voice(store, consent, IdentityEngine(store), descriptor, transcript)
+        _json({"observation": observation.to_dict()})
+        return 0
+    finally:
+        if temp:
+            Path(temp).unlink(missing_ok=True)
+        store.close()
+
+
+def cmd_doctor(args) -> int:
+    _json(capabilities_module.backend_status())
+    return 0
 
 
 def cmd_persons(args) -> int:
@@ -208,7 +241,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_enroll)
 
     p = sub.add_parser("look")
-    p.add_argument("--image", required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--image")
+    source.add_argument("--camera", type=int, nargs="?", const=0)
     p.set_defaults(func=cmd_look)
 
     p = sub.add_parser("hear")
@@ -228,6 +263,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--transcript", default="")
     p.add_argument("--asr-command", default="")
     p.set_defaults(func=cmd_fusion)
+
+    p = sub.add_parser("listen")
+    p.add_argument("--seconds", type=float, default=3.0)
+    p.add_argument("--transcript", default="")
+    p.add_argument("--asr-command", default="")
+    p.set_defaults(func=cmd_listen)
+
+    p = sub.add_parser("doctor")
+    p.set_defaults(func=cmd_doctor)
 
     p = sub.add_parser("persons")
     p.set_defaults(func=cmd_persons)
