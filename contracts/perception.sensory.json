@@ -1,0 +1,16 @@
+{
+  "plugin_id": "perception.sensory",
+  "version": "0.1.0",
+  "capabilities": [
+    "face.identity",
+    "voice.identity",
+    "prosody",
+    "expression",
+    "asr",
+    "affect.fusion"
+  ],
+  "permissions": ["camera", "microphone", "filesystem"],
+  "emits": "chubbyfish.observation.v1",
+  "requires_core": ">=0.14,<1.0",
+  "description": "Local Sensory World HTTP plugin: analyzes local media paths and posts observations to the host."
+}

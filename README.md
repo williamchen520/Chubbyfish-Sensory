@@ -156,6 +156,23 @@ content.affect_fusion
 content.text = "表情：...；语气：...；综合：..."
 ```
 
+作为本地插件服务运行：
+
+```powershell
+python -m sensory.plugin_server `
+  --db sensory.db `
+  --media-root D:\Sensory\media `
+  --observation-host http://127.0.0.1:8767 `
+  --port 8770
+```
+
+```http
+GET  /health
+POST /v1/observe  {"session_id":"mao","image":"...","wav":"..."}
+```
+
+只允许 `--media-root` 内的本地文件，不接收上传。详见 `docs/plugin_server.md`。
+
 发送到 Chubbyfish observation host：
 
 ```powershell
@@ -240,7 +257,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：18 个测试。
+当前：21 个测试。
 
 ## 8. 目录
 
@@ -260,6 +277,7 @@ sensory/
   prosody.py        语气/韵律特征
   expression.py     MediaPipe 表情弱证据 + fallback
   asr.py            faster-whisper 本地转写
+  plugin_server.py  本地 HTTP 插件（8770）
   affect.py         文本词典 + 多模态 late fusion
   baseline          个人基线（SQLite baselines）
 tests/
