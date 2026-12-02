@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sensory-world"
+version = "0.1.0"
+description = "Standalone audio/visual perception and person identity world for Chubbyfish experiments"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.24", "Pillow>=10"]
+
+[project.scripts]
+sensory = "sensory.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["sensory*"]

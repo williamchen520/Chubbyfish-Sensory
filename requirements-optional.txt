@@ -1,0 +1,6 @@
+﻿# Optional backends. Core works without these, using fallback descriptors.
+face_recognition>=1.3.0
+opencv-python-headless>=4.9.0
+sounddevice>=0.4.6
+# Optional ASR examples are external commands; install one separately if needed.
+# faster-whisper>=1.0.0

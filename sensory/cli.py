@@ -1,0 +1,260 @@
+"""CLI for the standalone sensory world."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from . import audio as audio_module
+from . import vision as vision_module
+from .consent import ConsentError, ConsentManager
+from .identity import IdentityEngine
+from .models import Person, new_id
+from .observations import observe_face, observe_fusion, observe_voice
+from .store import SensoryStore
+
+
+def _json(value: Any) -> None:
+    print(json.dumps(value, ensure_ascii=False, indent=2))
+
+
+def _store(args) -> SensoryStore:
+    return SensoryStore(Path(args.db))
+
+
+def cmd_init(args) -> int:
+    store = _store(args)
+    store.close()
+    _json({"ok": True, "db": str(args.db)})
+    return 0
+
+
+def cmd_consent(args) -> int:
+    store = _store(args)
+    try:
+        manager = ConsentManager(store)
+        consent = manager.set(args.scope, args.mode)
+        _json(consent.to_dict())
+        return 0
+    finally:
+        store.close()
+
+
+def cmd_enroll(args) -> int:
+    store = _store(args)
+    try:
+        consent = ConsentManager(store)
+        consent.require("identity")
+        person = store.find_person(args.name)
+        if person is None:
+            person = Person(person_id=new_id("p"), display_name=args.name,
+                            aliases=list(args.alias or []), relationship=args.relationship)
+            store.add_person(person)
+        engine = IdentityEngine(store)
+        faces = 0
+        voices = 0
+        for path in args.face or []:
+            descriptor = vision_module.describe_image(path)
+            engine.enroll_sample(person.person_id, "face", descriptor.vector,
+                                 descriptor.backend, descriptor.quality)
+            faces += 1
+        for path in args.voice or []:
+            descriptor = audio_module.describe_wav(path)
+            engine.enroll_sample(person.person_id, "voice", descriptor["vector"],
+                                 descriptor["backend"], descriptor["quality"])
+            voices += 1
+        if not faces and not voices:
+            raise ValueError("provide at least one --face or --voice sample")
+        _json({"person": person.to_dict(), "face_samples": faces, "voice_samples": voices})
+        return 0
+    finally:
+        store.close()
+
+
+def cmd_look(args) -> int:
+    store = _store(args)
+    try:
+        consent = ConsentManager(store)
+        consent.require("identity")
+        descriptor = vision_module.describe_image(args.image).to_dict()
+        observation = observe_face(store, consent, IdentityEngine(store), descriptor)
+        _json({"observation": observation.to_dict()})
+        return 0
+    finally:
+        store.close()
+
+
+def cmd_hear(args) -> int:
+    store = _store(args)
+    try:
+        consent = ConsentManager(store)
+        consent.require("identity")
+        descriptor = audio_module.describe_wav(args.wav)
+        transcript = args.transcript or ""
+        if args.asr_command:
+            transcript = audio_module.run_asr(args.wav, args.asr_command)
+        observation = observe_voice(store, consent, IdentityEngine(store), descriptor, transcript)
+        _json({"observation": observation.to_dict()})
+        return 0
+    finally:
+        store.close()
+
+
+def cmd_record(args) -> int:
+    store = _store(args)
+    try:
+        consent = ConsentManager(store)
+        consent.require("audio")
+        path = audio_module.record_microphone(args.seconds)
+        if args.out:
+            Path(args.out).write_bytes(Path(path).read_bytes())
+            Path(path).unlink(missing_ok=True)
+            path = args.out
+        _json({"ok": True, "wav": str(path), "seconds": args.seconds})
+        return 0
+    finally:
+        store.close()
+
+
+def cmd_fusion(args) -> int:
+    store = _store(args)
+    try:
+        consent = ConsentManager(store)
+        consent.require("identity")
+        face = vision_module.describe_image(args.image).to_dict() if args.image else None
+        voice = audio_module.describe_wav(args.wav) if args.wav else None
+        transcript = args.transcript or ""
+        if args.asr_command and args.wav:
+            transcript = audio_module.run_asr(args.wav, args.asr_command)
+        observation = observe_fusion(store, consent, IdentityEngine(store),
+                                     face, voice, transcript)
+        _json({"observation": observation.to_dict()})
+        return 0
+    finally:
+        store.close()
+
+
+def cmd_persons(args) -> int:
+    store = _store(args)
+    try:
+        _json({"persons": [person.to_dict() for person in store.list_persons()]})
+        return 0
+    finally:
+        store.close()
+
+
+def cmd_observations(args) -> int:
+    store = _store(args)
+    try:
+        rows = store.observations(limit=args.limit, modality=args.modality)
+        _json({"observations": [row.to_dict() for row in rows]})
+        return 0
+    finally:
+        store.close()
+
+
+def cmd_delete_person(args) -> int:
+    store = _store(args)
+    try:
+        person = store.find_person(args.name)
+        if person is None:
+            raise ValueError(f"person not found: {args.name}")
+        deleted = store.delete_person(person.person_id)
+        store.delete_observations(person.person_id)
+        _json({"ok": deleted, "person_id": person.person_id})
+        return 0
+    finally:
+        store.close()
+
+
+def cmd_export(args) -> int:
+    store = _store(args)
+    try:
+        payload = {
+            "persons": [p.to_dict() for p in store.list_persons()],
+            "observations": [o.to_dict() for o in store.observations(limit=100000)],
+            "consents": [c.to_dict() for c in store.consents()],
+        }
+        Path(args.out).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        _json({"ok": True, "out": str(args.out)})
+        return 0
+    finally:
+        store.close()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="sensory")
+    parser.add_argument("--db", default="sensory.db")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("init")
+    p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser("consent")
+    p.add_argument("--scope", choices=["audio", "vision", "identity"], required=True)
+    p.add_argument("--mode", choices=["off", "ptt", "explicit", "ambient"], required=True)
+    p.set_defaults(func=cmd_consent)
+
+    p = sub.add_parser("enroll")
+    p.add_argument("--name", required=True)
+    p.add_argument("--relationship", default="")
+    p.add_argument("--alias", action="append")
+    p.add_argument("--face", action="append")
+    p.add_argument("--voice", action="append")
+    p.set_defaults(func=cmd_enroll)
+
+    p = sub.add_parser("look")
+    p.add_argument("--image", required=True)
+    p.set_defaults(func=cmd_look)
+
+    p = sub.add_parser("hear")
+    p.add_argument("--wav", required=True)
+    p.add_argument("--transcript", default="")
+    p.add_argument("--asr-command", default="")
+    p.set_defaults(func=cmd_hear)
+
+    p = sub.add_parser("record")
+    p.add_argument("--seconds", type=float, default=3.0)
+    p.add_argument("--out", default="")
+    p.set_defaults(func=cmd_record)
+
+    p = sub.add_parser("fusion")
+    p.add_argument("--image")
+    p.add_argument("--wav")
+    p.add_argument("--transcript", default="")
+    p.add_argument("--asr-command", default="")
+    p.set_defaults(func=cmd_fusion)
+
+    p = sub.add_parser("persons")
+    p.set_defaults(func=cmd_persons)
+
+    p = sub.add_parser("observations")
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--modality", choices=["face", "voice", "fusion"])
+    p.set_defaults(func=cmd_observations)
+
+    p = sub.add_parser("delete-person")
+    p.add_argument("--name", required=True)
+    p.set_defaults(func=cmd_delete_person)
+
+    p = sub.add_parser("export")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_export)
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.func(args))
+    except (ConsentError, FileNotFoundError, ValueError, RuntimeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+if __name__ == "__main__":
+    raise SystemExit(main())

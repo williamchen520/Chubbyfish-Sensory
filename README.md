@@ -1,0 +1,187 @@
+# Sensory World
+
+独立的声音 / 视觉 / 人物识别实验世界。
+
+**它不连接 Chubbyfish，也不连接 Mao。**  
+没有网络调用，没有云端上传，没有共享数据库。
+
+```text
+麦克风 / 摄像头 / WAV / 图片
+  → 本进程
+  → 声纹 / 人脸 / 转写 / 融合
+  → 本地 SQLite + JSON 观察
+```
+
+## 1. 当前状态
+
+```text
+可运行：
+  人物建档
+  人脸/声纹样本
+  face / voice / fusion 观察
+  未知与冲突处理
+  consent 开关
+  SQLite 本地存储
+  CLI
+
+可选后端：
+  face_recognition（真实人脸 embedding）
+  sounddevice（麦克风采集）
+  opencv-python-headless（摄像头截帧）
+  外部 ASR 命令（whisper 等）
+
+内置 fallback：
+  image-fallback（图像描述子，不是人脸识别）
+  spectral-fallback（频谱描述子，不是生产声纹）
+```
+
+fallback 只用于打通链路和测试，不应作为真实人物识别依据。
+
+## 2. 安装
+
+核心依赖：
+
+```powershell
+pip install -e .
+```
+
+可选：
+
+```powershell
+pip install -r requirements-optional.txt
+```
+
+## 3. 快速开始
+
+```powershell
+cd D:\Sensory
+
+python -m sensory.cli init
+
+python -m sensory.cli consent --scope identity --mode explicit
+python -m sensory.cli consent --scope vision --mode explicit
+python -m sensory.cli consent --scope audio --mode explicit
+
+python -m sensory.cli enroll `
+  --name Alice `
+  --face D:\path\alice.jpg `
+  --voice D:\path\alice.wav
+```
+
+识别一张图：
+
+```powershell
+python -m sensory.cli look --image D:\path\alice.jpg
+```
+
+识别一段声音：
+
+```powershell
+python -m sensory.cli hear --wav D:\path\alice.wav --transcript "你好"
+```
+
+带外部 ASR：
+
+```powershell
+python -m sensory.cli hear `
+  --wav D:\path\alice.wav `
+  --asr-command "whisper {audio} --language zh --output_format txt"
+```
+
+融合：
+
+```powershell
+python -m sensory.cli fusion `
+  --image D:\path\alice.jpg `
+  --wav D:\path\alice.wav
+```
+
+查看：
+
+```powershell
+python -m sensory.cli persons
+python -m sensory.cli observations
+```
+
+删除：
+
+```powershell
+python -m sensory.cli delete-person --name Alice
+```
+
+## 4. 隐私
+
+```text
+默认全部 off
+必须先设置 consent
+原始图片/音频不写入数据库
+只保存 embedding、转写和元数据
+临时文件由调用方删除
+没有云端上传
+删除 person 会级联删除 face/voice 样本
+```
+
+## 5. 数据
+
+```text
+persons
+samples
+observations
+consent
+```
+
+观察内容示例：
+
+```json
+{
+  "modality": "fusion",
+  "person_id": "p_...",
+  "confidence": 0.88,
+  "unknown": false,
+  "content": {
+    "transcript": "你好",
+    "temporal_overlap": true
+  },
+  "untrusted": true
+}
+```
+
+## 6. 边界
+
+```text
+不写 Chubbyfish
+不写 Mao
+不生成 prompt
+不修改 affect
+不自动建立长期记忆
+```
+
+它只产出 Observation，未来是否接入由别的适配器决定。
+
+## 7. 测试
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+当前：7 个测试。
+
+## 8. 目录
+
+```text
+sensory/
+  models.py         Person / Observation / Consent / IdentityClaim
+  store.py          SQLite
+  vectors.py        cosine / normalize
+  consent.py        consent gate
+  vision.py         图像描述子 / 可选人脸
+  audio.py          WAV / VAD / 频谱描述子 / 可选麦克风
+  identity.py       face/voice 匹配 + 融合
+  observations.py   生成观察
+  cli.py            命令行
+tests/
+  test_sensory.py
+docs/
+  design.md
+  privacy.md
+```

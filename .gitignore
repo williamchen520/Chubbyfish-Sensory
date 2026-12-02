@@ -1,0 +1,13 @@
+﻿__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.db
+*.db-journal
+out/
+recordings/
+*.wav
+*.png
+*.jpg
+*.jpeg
+!docs/assets/*.png
