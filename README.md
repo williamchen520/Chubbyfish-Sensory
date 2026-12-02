@@ -1,57 +1,63 @@
-# Sensory World
+﻿# Sensory World
 
-独立的声音 / 视觉 / 人物识别实验世界。
+ç‹¬ç«‹çš„å£°éŸ³ / è§†è§‰ / äººç‰©è¯†åˆ«å®žéªŒä¸–ç•Œã€‚
 
-**它不连接 Chubbyfish，也不连接 Mao。**  
-没有网络调用，没有云端上传，没有共享数据库。
+**å®ƒä¸è¿žæŽ¥ Chubbyfishï¼Œä¹Ÿä¸è¿žæŽ¥ Maoã€‚**  
+æ²¡æœ‰ç½‘ç»œè°ƒç”¨ï¼Œæ²¡æœ‰äº‘ç«¯ä¸Šä¼ ï¼Œæ²¡æœ‰å…±äº«æ•°æ®åº“ã€‚
 
 ```text
-麦克风 / 摄像头 / WAV / 图片
-  → 本进程
-  → 声纹 / 人脸 / 转写 / 融合
-  → 本地 SQLite + JSON 观察
+éº¦å…‹é£Ž / æ‘„åƒå¤´ / WAV / å›¾ç‰‡
+  â†’ æœ¬è¿›ç¨‹
+  â†’ å£°çº¹ / äººè„¸ / è½¬å†™ / èžåˆ
+  â†’ æœ¬åœ° SQLite + JSON è§‚å¯Ÿ
 ```
 
-## 1. 当前状态
+## 1. å½“å‰çŠ¶æ€
 
 ```text
-可运行：
-  人物建档
-  人脸/声纹样本
-  face / voice / fusion 观察
-  未知与冲突处理
-  consent 开关
-  SQLite 本地存储
+å¯è¿è¡Œï¼š
+  äººç‰©å»ºæ¡£
+  äººè„¸/å£°çº¹æ ·æœ¬
+  face / voice / fusion è§‚å¯Ÿ
+  æœªçŸ¥ä¸Žå†²çªå¤„ç†
+  consent å¼€å…³
+  SQLite æœ¬åœ°å­˜å‚¨
   CLI
 
-可选后端：
-  face_recognition（真实人脸 embedding）
-  sounddevice（麦克风采集）
-  opencv-python-headless（摄像头截帧）
-  外部 ASR 命令（whisper 等）
+å¯é€‰åŽç«¯ï¼š
+  face_recognitionï¼ˆçœŸå®žäººè„¸ embeddingï¼‰
+  sounddeviceï¼ˆéº¦å…‹é£Žé‡‡é›†ï¼‰
+  opencv-python-headlessï¼ˆæ‘„åƒå¤´æˆªå¸§ï¼‰
+  å¤–éƒ¨ ASR å‘½ä»¤ï¼ˆwhisper ç­‰ï¼‰
 
-内置 fallback：
-  image-fallback（图像描述子，不是人脸识别）
-  spectral-fallback（频谱描述子，不是生产声纹）
+å†…ç½® fallbackï¼š
+  image-fallbackï¼ˆå›¾åƒæè¿°å­ï¼Œä¸æ˜¯äººè„¸è¯†åˆ«ï¼‰
+  spectral-fallbackï¼ˆé¢‘è°±æè¿°å­ï¼Œä¸æ˜¯ç”Ÿäº§å£°çº¹ï¼‰
 ```
 
-fallback 只用于打通链路和测试，不应作为真实人物识别依据。
+fallback åªç”¨äºŽæ‰“é€šé“¾è·¯å’Œæµ‹è¯•ï¼Œä¸åº”ä½œä¸ºçœŸå®žäººç‰©è¯†åˆ«ä¾æ®ã€‚
 
-## 2. 安装
+## 2. å®‰è£…
 
-核心依赖：
+æ ¸å¿ƒä¾èµ–ï¼š
 
 ```powershell
 pip install -e .
 ```
 
-可选：
+å¯é€‰ï¼š
 
 ```powershell
 pip install -r requirements-optional.txt
 ```
 
-## 3. 快速开始
+æ£€æŸ¥åŽç«¯ï¼š
+
+```powershell
+python -m sensory.cli doctor
+```
+
+## 3. å¿«é€Ÿå¼€å§‹
 
 ```powershell
 cd D:\Sensory
@@ -68,19 +74,25 @@ python -m sensory.cli enroll `
   --voice D:\path\alice.wav
 ```
 
-识别一张图：
+è¯†åˆ«ä¸€å¼ å›¾ï¼š
 
 ```powershell
 python -m sensory.cli look --image D:\path\alice.jpg
 ```
 
-识别一段声音：
+æ‘„åƒå¤´å•å¸§ï¼ˆéœ€è¦ opencvï¼‰ï¼š
 
 ```powershell
-python -m sensory.cli hear --wav D:\path\alice.wav --transcript "你好"
+python -m sensory.cli look --camera
 ```
 
-带外部 ASR：
+è¯†åˆ«ä¸€æ®µå£°éŸ³ï¼š
+
+```powershell
+python -m sensory.cli hear --wav D:\path\alice.wav --transcript "ä½ å¥½"
+```
+
+å¸¦å¤–éƒ¨ ASRï¼š
 
 ```powershell
 python -m sensory.cli hear `
@@ -88,7 +100,13 @@ python -m sensory.cli hear `
   --asr-command "whisper {audio} --language zh --output_format txt"
 ```
 
-融合：
+éº¦å…‹é£Žä¸€æ¬¡é‡‡é›†ï¼ˆéœ€è¦ sounddeviceï¼‰ï¼š
+
+```powershell
+python -m sensory.cli listen --seconds 3 --asr-command "whisper {audio} --language zh"
+```
+
+èžåˆï¼š
 
 ```powershell
 python -m sensory.cli fusion `
@@ -96,32 +114,32 @@ python -m sensory.cli fusion `
   --wav D:\path\alice.wav
 ```
 
-查看：
+æŸ¥çœ‹ï¼š
 
 ```powershell
 python -m sensory.cli persons
 python -m sensory.cli observations
 ```
 
-删除：
+åˆ é™¤ï¼š
 
 ```powershell
 python -m sensory.cli delete-person --name Alice
 ```
 
-## 4. 隐私
+## 4. éšç§
 
 ```text
-默认全部 off
-必须先设置 consent
-原始图片/音频不写入数据库
-只保存 embedding、转写和元数据
-临时文件由调用方删除
-没有云端上传
-删除 person 会级联删除 face/voice 样本
+é»˜è®¤å…¨éƒ¨ off
+å¿…é¡»å…ˆè®¾ç½® consent
+åŽŸå§‹å›¾ç‰‡/éŸ³é¢‘ä¸å†™å…¥æ•°æ®åº“
+åªä¿å­˜ embeddingã€è½¬å†™å’Œå…ƒæ•°æ®
+ä¸´æ—¶æ–‡ä»¶ç”±è°ƒç”¨æ–¹åˆ é™¤
+æ²¡æœ‰äº‘ç«¯ä¸Šä¼ 
+åˆ é™¤ person ä¼šçº§è”åˆ é™¤ face/voice æ ·æœ¬
 ```
 
-## 5. 数据
+## 5. æ•°æ®
 
 ```text
 persons
@@ -130,7 +148,7 @@ observations
 consent
 ```
 
-观察内容示例：
+è§‚å¯Ÿå†…å®¹ç¤ºä¾‹ï¼š
 
 ```json
 {
@@ -139,34 +157,34 @@ consent
   "confidence": 0.88,
   "unknown": false,
   "content": {
-    "transcript": "你好",
+    "transcript": "ä½ å¥½",
     "temporal_overlap": true
   },
   "untrusted": true
 }
 ```
 
-## 6. 边界
+## 6. è¾¹ç•Œ
 
 ```text
-不写 Chubbyfish
-不写 Mao
-不生成 prompt
-不修改 affect
-不自动建立长期记忆
+ä¸å†™ Chubbyfish
+ä¸å†™ Mao
+ä¸ç”Ÿæˆ prompt
+ä¸ä¿®æ”¹ affect
+ä¸è‡ªåŠ¨å»ºç«‹é•¿æœŸè®°å¿†
 ```
 
-它只产出 Observation，未来是否接入由别的适配器决定。
+å®ƒåªäº§å‡º Observationï¼Œæœªæ¥æ˜¯å¦æŽ¥å…¥ç”±åˆ«çš„é€‚é…å™¨å†³å®šã€‚
 
-## 7. 测试
+## 7. æµ‹è¯•
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-当前：7 个测试。
+å½“å‰ï¼š7 ä¸ªæµ‹è¯•ã€‚
 
-## 8. 目录
+## 8. ç›®å½•
 
 ```text
 sensory/
@@ -174,11 +192,12 @@ sensory/
   store.py          SQLite
   vectors.py        cosine / normalize
   consent.py        consent gate
-  vision.py         图像描述子 / 可选人脸
-  audio.py          WAV / VAD / 频谱描述子 / 可选麦克风
-  identity.py       face/voice 匹配 + 融合
-  observations.py   生成观察
-  cli.py            命令行
+  capabilities.py   åŽç«¯å¯ç”¨æ€§æ£€æŸ¥
+  vision.py         å›¾åƒæè¿°å­ / å¯é€‰äººè„¸
+  audio.py          WAV / VAD / é¢‘è°±æè¿°å­ / å¯é€‰éº¦å…‹é£Ž
+  identity.py       face/voice åŒ¹é… + èžåˆ
+  observations.py   ç”Ÿæˆè§‚å¯Ÿ
+  cli.py            å‘½ä»¤è¡Œ
 tests/
   test_sensory.py
 docs/
