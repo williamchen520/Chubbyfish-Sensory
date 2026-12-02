@@ -46,6 +46,7 @@ class SystemAudioTest(unittest.TestCase):
         self.assertEqual(row["stimulus_class"], "third_party")
         self.assertEqual(row["speaker"], "third_party")
         self.assertFalse(row["requires_response"])
+        self.assertEqual(row["urgency"], 0.2)
 
     def test_self_output_flag_skips_capture(self):
         with tempfile.TemporaryDirectory() as td:

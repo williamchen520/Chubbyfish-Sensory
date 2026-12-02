@@ -125,6 +125,8 @@ def observation(text: str, seconds: float = 0.0) -> Dict[str, Any]:
         },
         "confidence": 0.6,
         "salience_hint": 0.8,
+        "novelty": 0.5,
+        "urgency": 0.2,
         "stimulus_class": "third_party",
         "speaker": "third_party",
         "addressed_to": "user",
