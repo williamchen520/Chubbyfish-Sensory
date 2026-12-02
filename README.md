@@ -156,6 +156,21 @@ content.affect_fusion
 content.text = "表情：...；语气：...；综合：..."
 ```
 
+本地状态面板：
+
+```text
+http://127.0.0.1:8770/
+```
+
+```text
+ACTIVE / PAUSED
+consent 列表
+最近观察
+暂停 / 恢复 / 删除
+```
+
+API 与边界见 `docs/consent_ux.md`。
+
 评测：
 
 ```powershell
@@ -265,7 +280,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：23 个测试。
+当前：25 个测试。
 
 ## 8. 目录
 

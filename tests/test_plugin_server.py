@@ -10,7 +10,7 @@ from PIL import Image
 from skimage import data
 
 from sensory.consent import ConsentManager
-from sensory.plugin_server import SensoryPlugin, make_server
+from sensory.plugin_server import PluginPaused, SensoryPlugin, make_server
 from sensory.store import SensoryStore
 
 
@@ -40,6 +40,36 @@ class PluginServerTest(unittest.TestCase):
             inside = root / "x.txt"
             inside.write_text("x", encoding="utf-8")
             self.assertEqual(plugin._path(str(inside)), str(inside.resolve()))
+
+    def test_pause_blocks_observe(self):
+        with tempfile.TemporaryDirectory() as td:
+            plugin = SensoryPlugin(str(Path(td) / "s.db"), td, "http://127.0.0.1:1")
+            plugin.pause()
+            with self.assertRaises(PluginPaused):
+                plugin.observe({"session_id": "s", "image": "missing.jpg"})
+            plugin.resume()
+            self.assertFalse(plugin.status()["paused"])
+
+    def test_dashboard_and_consent_routes(self):
+        with tempfile.TemporaryDirectory() as td:
+            plugin = SensoryPlugin(str(Path(td) / "s.db"), td, "http://127.0.0.1:1")
+            server = make_server("127.0.0.1", 0, plugin)
+            port = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                page = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read().decode()
+                self.assertIn("Sensory World", page)
+                status = json.loads(urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}/v1/status", timeout=5).read())
+                self.assertFalse(status["paused"])
+                body = json.dumps({"scope": "vision", "mode": "off"}).encode()
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/v1/consent", data=body,
+                    headers={"content-type": "application/json"}, method="POST")
+                self.assertEqual(json.loads(urllib.request.urlopen(req, timeout=5).read())["mode"], "off")
+            finally:
+                server.shutdown()
+                server.server_close()
 
     def test_http_auth(self):
         with tempfile.TemporaryDirectory() as td:

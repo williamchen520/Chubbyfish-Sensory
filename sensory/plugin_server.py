@@ -11,14 +11,20 @@ import argparse
 import json
 import os
 import secrets
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+import urllib.parse
 from typing import Any, Dict, Optional
 
 from . import adapter, asr, capabilities
-from .consent import ConsentError
+from .consent import ConsentError, ConsentManager
 from .store import SensoryStore
+
+
+class PluginPaused(RuntimeError):
+    pass
 
 
 class SensoryPlugin:
@@ -29,6 +35,7 @@ class SensoryPlugin:
         self.observation_host = observation_host
         self.host_token = host_token
         self.token = token
+        self.paused = threading.Event()
 
     def _path(self, value: Any) -> Optional[str]:
         if not value:
@@ -42,14 +49,71 @@ class SensoryPlugin:
             raise ValueError(f"media file not found: {path}")
         return str(path)
 
+    def _store(self) -> SensoryStore:
+        return SensoryStore(self.db)
+
     def health(self) -> Dict[str, Any]:
         caps = capabilities.backend_status()
         caps["asr"] = {"available": asr.available()}
         caps["plugin"] = {"media_root": str(self.media_root),
-                          "observation_host": self.observation_host}
+                          "observation_host": self.observation_host,
+                          "paused": self.paused.is_set()}
         return {"ok": True, **caps}
 
+    def consents(self) -> Dict[str, Any]:
+        store = self._store()
+        try:
+            return {"consents": [row.to_dict() for row in ConsentManager(store).store.consents()]}
+        finally:
+            store.close()
+
+    def set_consent(self, scope: str, mode: str) -> Dict[str, Any]:
+        store = self._store()
+        try:
+            return ConsentManager(store).set(scope, mode).to_dict()
+        finally:
+            store.close()
+
+    def status(self) -> Dict[str, Any]:
+        store = self._store()
+        try:
+            rows = store.observations(limit=10)
+            return {
+                "paused": self.paused.is_set(),
+                "capture_active": False,
+                "media_root": str(self.media_root),
+                "observation_host": self.observation_host,
+                "consents": [row.to_dict() for row in ConsentManager(store).store.consents()],
+                "recent_observations": [row.to_dict() for row in rows],
+            }
+        finally:
+            store.close()
+
+    def pause(self) -> Dict[str, Any]:
+        self.paused.set()
+        return {"ok": True, "paused": True}
+
+    def resume(self) -> Dict[str, Any]:
+        self.paused.clear()
+        return {"ok": True, "paused": False}
+
+    def observations(self, limit: int = 50) -> Dict[str, Any]:
+        store = self._store()
+        try:
+            return {"observations": [row.to_dict() for row in store.observations(limit=limit)]}
+        finally:
+            store.close()
+
+    def delete_observation(self, observation_id: str) -> Dict[str, Any]:
+        store = self._store()
+        try:
+            return {"ok": store.delete_observation(observation_id)}
+        finally:
+            store.close()
+
     def observe(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        if self.paused.is_set():
+            raise PluginPaused("sensory plugin is paused")
         session_id = str(payload.get("session_id") or "")
         if not session_id:
             raise ValueError("session_id is required")
@@ -75,6 +139,35 @@ class SensoryPlugin:
         )
         return adapter.run(args)
 
+
+DASHBOARD = """<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><title>Sensory World</title>
+<style>body{font-family:system-ui;margin:2rem;background:#0f172a;color:#e2e8f0}
+.card{background:#1e293b;padding:1rem;border-radius:12px;margin:1rem 0}
+button{padding:.5rem 1rem;margin-right:.5rem;border-radius:8px;border:0;cursor:pointer}
+.bad{background:#dc2626;color:#fff}.good{background:#16a34a;color:#fff}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #334155;padding:.4rem;text-align:left}
+#status{font-weight:700}</style></head><body>
+<h1>Sensory World</h1><p id="status">loading...</p>
+<div class="card"><button class="bad" onclick="act('/v1/pause')">暂停</button>
+<button class="good" onclick="act('/v1/resume')">恢复</button></div>
+<div class="card" id="consent"></div>
+<div class="card"><h3>最近观察</h3><table><thead><tr><th>时间</th><th>模态</th><th>人</th><th>文本</th><th></th></tr></thead><tbody id="obs"></tbody></table></div>
+<script>
+let token=sessionStorage.getItem('sensory_token')||'';
+function h(){return token?{'authorization':'Bearer '+token}:{}}
+async function api(path,opt={}){let r=await fetch(path,{...opt,headers:{'content-type':'application/json',...h(),...(opt.headers||{})}});
+if(r.status===401){token=prompt('token')||'';sessionStorage.setItem('sensory_token',token);return api(path,opt)}
+return r.json()}
+async function act(path){await api(path,{method:'POST',body:'{}'});refresh()}
+async function refresh(){let s=await api('/v1/status');document.getElementById('status').textContent=(s.paused?'PAUSED':'ACTIVE')+' · capture='+s.capture_active;
+document.getElementById('consent').textContent='consent: '+JSON.stringify((s.consents||[]).map(c=>c.scope+'='+c.mode));
+let body=document.getElementById('obs');body.innerHTML='';(s.recent_observations||[]).forEach(o=>{let tr=document.createElement('tr');
+tr.innerHTML='<td>'+o.created_at+'</td><td>'+o.modality+'</td><td>'+(o.person_id||'unknown')+'</td><td>'+((o.content||{}).text||'').slice(0,80)+'</td>';
+let b=document.createElement('button');b.textContent='删除';b.onclick=async()=>{await api('/v1/observations?observation_id='+encodeURIComponent(o.observation_id),{method:'DELETE'});refresh()};
+let td=document.createElement('td');td.appendChild(b);tr.appendChild(td);body.appendChild(tr)})}
+refresh();setInterval(refresh,5000)
+</script></body></html>"""
 
 class _Handler(BaseHTTPRequestHandler):
     plugin: SensoryPlugin
@@ -106,12 +199,29 @@ class _Handler(BaseHTTPRequestHandler):
             raise ValueError("body must be an object")
         return data
 
+    def _send_html(self, html: str) -> None:
+        body = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("content-type", "text/html; charset=utf-8")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self) -> None:
+        if self.path == "/":
+            self._send_html(DASHBOARD)
+            return
         if not self._authorized():
             self._send(401, {"error": "unauthorized"})
             return
         if self.path == "/health":
             self._send(200, self.plugin.health())
+        elif self.path == "/v1/status":
+            self._send(200, self.plugin.status())
+        elif self.path == "/v1/consent":
+            self._send(200, self.plugin.consents())
+        elif self.path.startswith("/v1/observations"):
+            self._send(200, self.plugin.observations())
         else:
             self._send(404, {"error": "not found"})
 
@@ -119,16 +229,36 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             self._send(401, {"error": "unauthorized"})
             return
-        if self.path != "/v1/observe":
-            self._send(404, {"error": "not found"})
-            return
         try:
-            result = self.plugin.observe(self._body())
-            self._send(200, result)
+            if self.path == "/v1/observe":
+                self._send(200, self.plugin.observe(self._body()))
+            elif self.path == "/v1/pause":
+                self._send(200, self.plugin.pause())
+            elif self.path == "/v1/resume":
+                self._send(200, self.plugin.resume())
+            elif self.path == "/v1/consent":
+                body = self._body()
+                self._send(200, self.plugin.set_consent(
+                    str(body.get("scope") or ""), str(body.get("mode") or "")))
+            else:
+                self._send(404, {"error": "not found"})
+        except PluginPaused as exc:
+            self._send(423, {"error": str(exc)})
         except (ValueError, ConsentError, FileNotFoundError, RuntimeError) as exc:
             self._send(400, {"error": str(exc)})
         except Exception as exc:  # pragma: no cover - defensive
             self._send(500, {"error": str(exc)[:300]})
+
+    def do_DELETE(self) -> None:
+        if not self._authorized():
+            self._send(401, {"error": "unauthorized"})
+            return
+        if self.path.startswith("/v1/observations"):
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            observation_id = (query.get("observation_id") or [""])[0]
+            self._send(200, self.plugin.delete_observation(observation_id))
+        else:
+            self._send(404, {"error": "not found"})
 
 
 def make_server(host: str, port: int, plugin: SensoryPlugin):
