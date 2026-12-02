@@ -67,12 +67,18 @@ def record_loopback(seconds: float = 10.0, samplerate: int = 16000,
     return str(path)
 
 
+_MODEL_CACHE = {}
+
+
 def transcribe(path: str, model: str = "tiny") -> str:
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise RuntimeError("system audio ASR requires faster-whisper") from exc
-    engine = WhisperModel(model, device="cpu", compute_type="int8")
+    engine = _MODEL_CACHE.get(model)
+    if engine is None:
+        engine = WhisperModel(model, device="cpu", compute_type="int8")
+        _MODEL_CACHE[model] = engine
     segments, _ = engine.transcribe(path, language="zh", vad_filter=True)
     return "".join(segment.text for segment in segments).strip()
 

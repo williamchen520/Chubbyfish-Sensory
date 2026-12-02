@@ -107,3 +107,26 @@ python -m sensory.system_audio --once --seconds 3 --model tiny --min-chars 1
 ```text
 http://127.0.0.1:8767/v1/observations
 ```
+
+## 8. 自动启动
+
+在 `contracts/plugin_processes.json` 中增加：
+
+```json
+{
+  "plugin_id": "perception.system_audio",
+  "command": ["python", "-m", "sensory.system_audio", "--seconds", "8", "--interval", "2", "--session-id", "pet:main"],
+  "cwd": "D:\\Sensory",
+  "permissions": ["microphone", "filesystem"]
+}
+```
+
+Plugin Daemon 会持有它的 Job Object；daemon 退出时 worker 一并结束。
+
+faster-whisper 需要较大内存；本机 job sandbox 用：
+
+```json
+{"sandbox": {"enabled": true, "memory_mb": 4096, "max_processes": 4}}
+```
+
+首次加载模型可能超过 1 GB，1024 MB 限制会失败。
