@@ -14,3 +14,6 @@ recordings/
 
 # local face landmarker model
 models/
+
+# local deployment config
+contracts/plugin_processes.json
