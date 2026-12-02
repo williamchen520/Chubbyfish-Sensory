@@ -7,6 +7,7 @@ opencv-python-headless>=4.9,<5
 
 # Audio: microphone capture + speaker embedding
 sounddevice>=0.4.6
+soundcard>=0.4.3  # WASAPI loopback for system audio
 resemblyzer>=0.1.4
 # resemblyzer depends on torch; install a CPU wheel if needed:
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu

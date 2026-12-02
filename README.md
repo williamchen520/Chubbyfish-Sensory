@@ -303,7 +303,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：30 个测试。
+当前：32 个测试。
 
 ## 8. 目录
 
@@ -333,3 +333,13 @@ docs/
   design.md
   privacy.md
 ```
+
+系统音频（loopback）：
+
+```powershell
+python -m sensory.system_audio --list-devices
+python -m sensory.system_audio --once --seconds 10 --model tiny
+```
+
+它会采集扬声器输出、转写、POST 到 8767。详见 `docs/system_audio.md`。
+

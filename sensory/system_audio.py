@@ -1,0 +1,165 @@
+"""Windows loopback system-audio → local ASR → Chubbyfish observation.
+
+This is a separate, explicitly started producer. It does not capture the
+microphone and it does not write memory. Raw audio is a temporary file that is
+deleted after transcription.
+
+    python -m sensory.system_audio --list-devices
+    python -m sensory.system_audio --once --seconds 10 --model tiny
+    python -m sensory.system_audio --seconds 10 --interval 2 --session-id pet:main
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+
+def list_loopback_devices() -> List[str]:
+    try:
+        import soundcard as sc  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError("system audio requires soundcard") from exc
+    return [mic.name for mic in sc.all_microphones(include_loopback=True) if getattr(mic, "isloopback", False)]
+
+
+def _loopback_mic(device: str = ""):
+    try:
+        import soundcard as sc  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError("system audio requires soundcard") from exc
+    mics = [m for m in sc.all_microphones(include_loopback=True) if getattr(m, "isloopback", False)]
+    if not mics:
+        raise RuntimeError("no loopback device found; enable a Windows output device")
+    if device:
+        for mic in mics:
+            if device.lower() in mic.name.lower():
+                return mic
+        raise RuntimeError(f"loopback device not found: {device}")
+    return mics[0]
+
+
+def record_loopback(seconds: float = 10.0, samplerate: int = 16000,
+                    device: str = "") -> str:
+    try:
+        import soundcard as sc  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError("system audio requires soundcard") from exc
+    import numpy as np
+    import soundfile as sf
+
+    mic = _loopback_mic(device)
+    frames = max(1, int(float(seconds) * samplerate))
+    with mic.recorder(samplerate=samplerate, channels=1) as recorder:
+        data = recorder.record(numframes=frames)
+    fd, raw_path = tempfile.mkstemp(prefix="sensory-system-", suffix=".wav")
+    os.close(fd)
+    path = Path(raw_path)
+    sf.write(path, np.asarray(data, dtype="float32"), samplerate)
+    return str(path)
+
+
+def transcribe(path: str, model: str = "tiny") -> str:
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as exc:
+        raise RuntimeError("system audio ASR requires faster-whisper") from exc
+    engine = WhisperModel(model, device="cpu", compute_type="int8")
+    segments, _ = engine.transcribe(path, language="zh", vad_filter=True)
+    return "".join(segment.text for segment in segments).strip()
+
+
+def observation(text: str, seconds: float = 0.0) -> Dict[str, Any]:
+    return {
+        "schema": "chubbyfish.observation.v1",
+        "observation_id": "system_audio_" + uuid.uuid4().hex[:24],
+        "source": "system_audio",
+        "modality": "audio",
+        "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "content": {
+            "type": "system_audio_transcript",
+            "text": str(text or "").strip()[:600],
+            "seconds": round(float(seconds), 2),
+        },
+        "confidence": 0.6,
+        "salience_hint": 0.8,
+        "consent": "explicit",
+        "retention": "ephemeral",
+        "untrusted": True,
+    }
+
+
+def emit_observation(row: Dict[str, Any], session_id: str,
+                     host: str = "http://127.0.0.1:8767", token: str = "",
+                     timeout: float = 3.0) -> Dict[str, Any]:
+    body = json.dumps({"session_id": session_id, "observation": row}).encode("utf-8")
+    headers = {"content-type": "application/json"}
+    if token:
+        headers["authorization"] = "Bearer " + token
+    request = urllib.request.Request(host.rstrip("/") + "/v1/observations",
+                                     data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return {"ok": True, "status": response.status}
+    except (OSError, ValueError, urllib.error.URLError) as exc:
+        return {"ok": False, "error": str(exc)[:300]}
+
+
+def run_once(args: argparse.Namespace) -> Dict[str, Any]:
+    path = record_loopback(args.seconds, args.samplerate, args.device)
+    try:
+        text = transcribe(path, args.model)
+    finally:
+        Path(path).unlink(missing_ok=True)
+    if len(text.strip()) < args.min_chars:
+        return {"ok": True, "skipped": True, "chars": len(text.strip())}
+    result = emit_observation(observation(text, args.seconds), args.session_id,
+                              args.host, args.token)
+    return {"ok": result.get("ok", False), "chars": len(text.strip()), "emit": result}
+
+
+def main(argv: Optional[list] = None) -> int:
+    parser = argparse.ArgumentParser(prog="sensory-system-audio")
+    parser.add_argument("--once", action="store_true")
+    parser.add_argument("--list-devices", action="store_true")
+    parser.add_argument("--seconds", type=float, default=10.0)
+    parser.add_argument("--interval", type=float, default=2.0)
+    parser.add_argument("--samplerate", type=int, default=16000)
+    parser.add_argument("--model", default="tiny")
+    parser.add_argument("--device", default="")
+    parser.add_argument("--min-chars", type=int, default=4)
+    parser.add_argument("--session-id", default="pet:main")
+    parser.add_argument("--host", default=os.environ.get("CHUBBYFISH_OBSERVATION_HOST",
+                                                          "http://127.0.0.1:8767"))
+    parser.add_argument("--token", default=os.environ.get("CHUBBYFISH_PLUGIN_TOKEN", ""))
+    args = parser.parse_args(argv)
+
+    if args.list_devices:
+        print(json.dumps({"devices": list_loopback_devices()}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.once:
+        print(json.dumps(run_once(args), ensure_ascii=False))
+        return 0
+
+    print(json.dumps({"ok": True, "session_id": args.session_id,
+                      "seconds": args.seconds, "model": args.model}, ensure_ascii=False))
+    try:
+        while True:
+            result = run_once(args)
+            print(json.dumps(result, ensure_ascii=False), flush=True)
+            time.sleep(max(0.5, args.interval))
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

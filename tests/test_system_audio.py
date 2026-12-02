@@ -1,0 +1,44 @@
+import unittest
+from unittest import mock
+
+from sensory import system_audio
+
+
+class SystemAudioTest(unittest.TestCase):
+    def test_observation_is_untrusted_audio(self):
+        row = system_audio.observation("视频里在说话", 3.5)
+        self.assertEqual(row["source"], "system_audio")
+        self.assertEqual(row["modality"], "audio")
+        self.assertTrue(row["untrusted"])
+        self.assertEqual(row["retention"], "ephemeral")
+        self.assertEqual(row["content"]["seconds"], 3.5)
+        self.assertEqual(row["content"]["text"], "视频里在说话")
+
+    def test_emit_posts_to_host(self):
+        captured = {}
+
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def fake_urlopen(request, timeout=0):
+            captured["url"] = request.full_url
+            captured["body"] = request.data
+            return Response()
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            result = system_audio.emit_observation(
+                system_audio.observation("hello"), "pet:main",
+                host="http://127.0.0.1:8767", token="t")
+        self.assertTrue(result["ok"])
+        self.assertEqual(captured["url"], "http://127.0.0.1:8767/v1/observations")
+        self.assertIn(b"pet:main", captured["body"])
+
+
+if __name__ == "__main__":
+    unittest.main()
