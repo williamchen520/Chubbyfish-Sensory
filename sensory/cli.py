@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from . import asr as asr_module
 from . import audio as audio_module
 from . import capabilities as capabilities_module
 from . import expression as expression_module
@@ -107,6 +108,8 @@ def cmd_hear(args) -> int:
         transcript = args.transcript or ""
         if args.asr_command:
             transcript = audio_module.run_asr(args.wav, args.asr_command)
+        elif getattr(args, "local_asr", False):
+            transcript = asr_module.transcribe(args.wav, getattr(args, "asr_model", "tiny"))["text"]
         observation = observe_voice(store, consent, IdentityEngine(store), descriptor, transcript)
         _json({"observation": observation.to_dict()})
         return 0
@@ -159,6 +162,8 @@ def cmd_listen(args) -> int:
         transcript = args.transcript or ""
         if args.asr_command:
             transcript = audio_module.run_asr(temp, args.asr_command)
+        elif getattr(args, "local_asr", False):
+            transcript = asr_module.transcribe(temp, getattr(args, "asr_model", "tiny"))["text"]
         observation = observe_voice(store, consent, IdentityEngine(store), descriptor, transcript)
         _json({"observation": observation.to_dict()})
         return 0
@@ -298,6 +303,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--wav", required=True)
     p.add_argument("--transcript", default="")
     p.add_argument("--asr-command", default="")
+    p.add_argument("--local-asr", action="store_true")
+    p.add_argument("--asr-model", default="tiny")
     p.set_defaults(func=cmd_hear)
 
     p = sub.add_parser("record")
@@ -330,6 +337,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seconds", type=float, default=3.0)
     p.add_argument("--transcript", default="")
     p.add_argument("--asr-command", default="")
+    p.add_argument("--local-asr", action="store_true")
+    p.add_argument("--asr-model", default="tiny")
     p.set_defaults(func=cmd_listen)
 
     p = sub.add_parser("doctor")

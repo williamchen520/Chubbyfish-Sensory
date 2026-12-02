@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from sensory import affect, expression, prosody
+from sensory import affect, asr, expression, prosody
 from sensory.models import Baseline, Person
 from sensory.store import SensoryStore
 from sensory.adapter import augment
@@ -49,6 +49,10 @@ class ProsodyExpressionTest(unittest.TestCase):
             self.skipTest(row.get("reason", "no face backend"))
         self.assertEqual(row["kind"], "expression")
         self.assertGreaterEqual(row["smile_hint"], 0.0)
+
+    def test_local_asr_availability(self):
+        self.assertIn(asr.available(), (True, False))
+        self.assertIn("转写", asr.summary({"available": False}))
 
     def test_text_sentiment_and_conflict(self):
         positive = affect.analyze_text("我很开心，谢谢你")

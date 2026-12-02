@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from . import affect as affect_module
+from . import asr as asr_module
 from . import audio as audio_module
 from . import expression as expression_module
 from . import prosody as prosody_module
@@ -122,6 +123,8 @@ def run(args: argparse.Namespace) -> Dict[str, Any]:
         transcript = args.transcript or ""
         if args.asr_command and args.wav:
             transcript = audio_module.run_asr(args.wav, args.asr_command)
+        elif getattr(args, "local_asr", False) and args.wav:
+            transcript = asr_module.transcribe(args.wav, getattr(args, "asr_model", "tiny"))["text"]
         if face and voice:
             observation = observe_fusion(store, consent, identity, face, voice,
                                          transcript, temporal_overlap=True)
@@ -161,6 +164,8 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--transcript", default="")
     parser.add_argument("--asr-command", default="")
     parser.add_argument("--print-only", action="store_true")
+    parser.add_argument("--local-asr", action="store_true")
+    parser.add_argument("--asr-model", default="tiny")
     parser.add_argument("--no-prosody", action="store_true")
     parser.add_argument("--no-expression", action="store_true")
     args = parser.parse_args(argv)

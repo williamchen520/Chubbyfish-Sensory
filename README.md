@@ -34,8 +34,8 @@
   opencv-python-headless（摄像头截帧）
   sounddevice（麦克风采集）
 
-尚未内置：
-  本地 ASR（通过 --asr-command 接外部命令）
+本地 ASR：
+  faster-whisper（可选，模型按需下载）
 
 仍保留 fallback：
   image-fallback（图像描述子，不是人脸识别）
@@ -97,6 +97,15 @@ python -m sensory.cli look --camera
 
 ```powershell
 python -m sensory.cli hear --wav D:\path\alice.wav --transcript "你好"
+```
+
+本地 ASR：
+
+```powershell
+python -m sensory.cli hear `
+  --wav D:\path\alice.wav `
+  --local-asr `
+  --asr-model tiny
 ```
 
 带外部 ASR：
@@ -231,7 +240,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：17 个测试。
+当前：18 个测试。
 
 ## 8. 目录
 
@@ -250,6 +259,7 @@ sensory/
   adapter.py        → Chubbyfish observation adapter
   prosody.py        语气/韵律特征
   expression.py     MediaPipe 表情弱证据 + fallback
+  asr.py            faster-whisper 本地转写
   affect.py         文本词典 + 多模态 late fusion
   baseline          个人基线（SQLite baselines）
 tests/
