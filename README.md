@@ -156,6 +156,14 @@ content.affect_fusion
 content.text = "表情：...；语气：...；综合：..."
 ```
 
+评测：
+
+```powershell
+python -m sensory.evaluate --manifest eval.json --out eval-result.json
+```
+
+输出 identity FAR/FRR、text accuracy、expression accuracy。详见 `docs/evaluation.md`。
+
 作为本地插件服务运行：
 
 ```powershell
@@ -257,7 +265,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：21 个测试。
+当前：23 个测试。
 
 ## 8. 目录
 
@@ -278,6 +286,7 @@ sensory/
   expression.py     MediaPipe 表情弱证据 + fallback
   asr.py            faster-whisper 本地转写
   plugin_server.py  本地 HTTP 插件（8770）
+  evaluate.py       FAR/FRR / 弱信号评测
   affect.py         文本词典 + 多模态 late fusion
   baseline          个人基线（SQLite baselines）
 tests/
