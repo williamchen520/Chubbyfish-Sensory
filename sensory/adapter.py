@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from . import affect as affect_module
 from . import audio as audio_module
 from . import expression as expression_module
 from . import prosody as prosody_module
@@ -67,6 +68,13 @@ def augment(payload: Dict[str, Any], prosody: Optional[Dict[str, Any]] = None,
     if prosody and prosody.get("available"):
         content["prosody"] = prosody
         lines.append(prosody_module.summary(prosody))
+    text_signal = affect_module.analyze_text(transcript) if transcript else None
+    fusion = affect_module.fuse(text_signal, prosody, expression)
+    if text_signal:
+        content["text_signal"] = text_signal
+    if fusion.get("available"):
+        content["affect_fusion"] = fusion
+        lines.append(affect_module.summary(fusion))
     if transcript:
         lines.append("说：" + str(transcript)[:300])
     if lines:

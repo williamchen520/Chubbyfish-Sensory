@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from sensory import expression, prosody
+from sensory import affect, expression, prosody
 from sensory.models import Baseline, Person
 from sensory.store import SensoryStore
 from sensory.adapter import augment
@@ -49,6 +49,24 @@ class ProsodyExpressionTest(unittest.TestCase):
             self.skipTest(row.get("reason", "no face backend"))
         self.assertEqual(row["kind"], "expression")
         self.assertGreaterEqual(row["smile_hint"], 0.0)
+
+    def test_text_sentiment_and_conflict(self):
+        positive = affect.analyze_text("我很开心，谢谢你")
+        negative = affect.analyze_text("我不开心")
+        self.assertGreater(positive["valence_hint"], 0)
+        self.assertLess(negative["valence_hint"], 0)
+        fused = affect.fuse(negative, None, {
+            "available": True, "smile_hint": 0.9,
+            "features": {"frown": 0.0}, "confidence": 0.6,
+        })
+        self.assertTrue(fused["conflict"])
+
+    def test_adapter_augment_contains_fusion(self):
+        payload = {"content": {}}
+        row = augment(payload, {"available": True, "tension_hint": 0.7, "features": {}},
+                      {"available": True, "smile_hint": 0.8, "features": {}}, "我很开心")
+        self.assertIn("affect_fusion", payload["content"])
+        self.assertIn("综合：", payload["content"]["text"])
 
     def test_store_baseline_and_relative_hints(self):
         with tempfile.TemporaryDirectory() as td:

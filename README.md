@@ -20,6 +20,7 @@
   人脸/声纹样本
   face / voice / fusion 观察
   语气（prosody）与表情（expression）弱证据
+  文本/语气/表情 late fusion（弱证据）
   未知与冲突处理
   consent 开关
   SQLite 本地存储
@@ -138,6 +139,14 @@ python -m sensory.cli prosody --wav D:\path\voice.wav
 python -m sensory.cli expression --image D:\path\face.jpg
 ```
 
+多模态融合会写入 observation：
+
+```text
+content.text_signal
+content.affect_fusion
+content.text = "表情：...；语气：...；综合：..."
+```
+
 发送到 Chubbyfish observation host：
 
 ```powershell
@@ -222,7 +231,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：15 个测试。
+当前：17 个测试。
 
 ## 8. 目录
 
@@ -241,6 +250,7 @@ sensory/
   adapter.py        → Chubbyfish observation adapter
   prosody.py        语气/韵律特征
   expression.py     MediaPipe 表情弱证据 + fallback
+  affect.py         文本词典 + 多模态 late fusion
   baseline          个人基线（SQLite baselines）
 tests/
   test_sensory.py

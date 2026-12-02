@@ -150,3 +150,8 @@ https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/
 ```
 
 模型不提交到仓库。缺失时自动退回 InsightFace 5 点嘴宽 fallback。
+
+
+## 10. 多模态融合
+
+文本/语气/表情的 late fusion 见 `docs/fusion.md`。输出 `content.affect_fusion`，不是情绪事实。
