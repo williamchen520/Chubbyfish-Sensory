@@ -90,6 +90,34 @@ CPU 转写有延迟
 需要系统有可用的 loopback 输出设备
 ```
 
+## 6.1 Stimulus 分类
+
+```json
+{
+  "stimulus_class": "third_party",
+  "speaker": "third_party",
+  "addressed_to": "user",
+  "requires_response": false,
+  "trust": "untrusted_external"
+}
+```
+
+## 6.2 自我输出抑制
+
+桌宠 TTS 播放时写：
+
+```text
+~/.dsh/dsh-chatting-pet/voice/speaking.flag
+```
+
+worker 默认监听：
+
+```text
+--self-output-flag <path>
+```
+
+开始采集前已有 flag，或采集中 flag 出现，都会丢弃这段音频，不转写、不发 observation。
+
 ## 7. 验证
 
 ```powershell

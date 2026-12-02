@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from sensory import system_audio
@@ -38,6 +40,19 @@ class SystemAudioTest(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(captured["url"], "http://127.0.0.1:8767/v1/observations")
         self.assertIn(b"pet:main", captured["body"])
+
+    def test_observation_is_third_party(self):
+        row = system_audio.observation("视频台词")
+        self.assertEqual(row["stimulus_class"], "third_party")
+        self.assertEqual(row["speaker"], "third_party")
+        self.assertFalse(row["requires_response"])
+
+    def test_self_output_flag_skips_capture(self):
+        with tempfile.TemporaryDirectory() as td:
+            flag = Path(td) / "speaking.flag"
+            flag.write_text("1", encoding="utf-8")
+            with self.assertRaises(system_audio.SelfOutputActive):
+                system_audio.record_loopback(1.0, 16000, "", str(flag))
 
 
 if __name__ == "__main__":

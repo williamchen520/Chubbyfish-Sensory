@@ -15,12 +15,17 @@ import argparse
 import json
 import os
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+
+class SelfOutputActive(RuntimeError):
+    pass
 
 
 def list_loopback_devices() -> List[str]:
@@ -48,7 +53,7 @@ def _loopback_mic(device: str = ""):
 
 
 def record_loopback(seconds: float = 10.0, samplerate: int = 16000,
-                    device: str = "") -> str:
+                    device: str = "", self_output_flag: str = "") -> str:
     try:
         import soundcard as sc  # type: ignore
     except ImportError as exc:
@@ -56,10 +61,33 @@ def record_loopback(seconds: float = 10.0, samplerate: int = 16000,
     import numpy as np
     import soundfile as sf
 
+    if self_output_flag and Path(self_output_flag).exists():
+        raise SelfOutputActive("Chubbyfish TTS is playing")
     mic = _loopback_mic(device)
     frames = max(1, int(float(seconds) * samplerate))
-    with mic.recorder(samplerate=samplerate, channels=1) as recorder:
-        data = recorder.record(numframes=frames)
+    stop = threading.Event()
+    hit = threading.Event()
+
+    def watch_self_output() -> None:
+        while not stop.is_set():
+            if self_output_flag and Path(self_output_flag).exists():
+                hit.set()
+                return
+            time.sleep(0.1)
+
+    watcher = None
+    if self_output_flag:
+        watcher = threading.Thread(target=watch_self_output, daemon=True)
+        watcher.start()
+    try:
+        with mic.recorder(samplerate=samplerate, channels=1) as recorder:
+            data = recorder.record(numframes=frames)
+    finally:
+        stop.set()
+        if watcher:
+            watcher.join(timeout=1.0)
+    if hit.is_set():
+        raise SelfOutputActive("Chubbyfish TTS started during capture")
     fd, raw_path = tempfile.mkstemp(prefix="sensory-system-", suffix=".wav")
     os.close(fd)
     path = Path(raw_path)
@@ -97,6 +125,11 @@ def observation(text: str, seconds: float = 0.0) -> Dict[str, Any]:
         },
         "confidence": 0.6,
         "salience_hint": 0.8,
+        "stimulus_class": "third_party",
+        "speaker": "third_party",
+        "addressed_to": "user",
+        "requires_response": False,
+        "trust": "untrusted_external",
         "consent": "explicit",
         "retention": "ephemeral",
         "untrusted": True,
@@ -120,7 +153,10 @@ def emit_observation(row: Dict[str, Any], session_id: str,
 
 
 def run_once(args: argparse.Namespace) -> Dict[str, Any]:
-    path = record_loopback(args.seconds, args.samplerate, args.device)
+    try:
+        path = record_loopback(args.seconds, args.samplerate, args.device, args.self_output_flag)
+    except SelfOutputActive as exc:
+        return {"ok": True, "skipped": "self_output", "reason": str(exc)}
     try:
         text = transcribe(path, args.model)
     finally:
@@ -142,6 +178,8 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--model", default="tiny")
     parser.add_argument("--device", default="")
     parser.add_argument("--min-chars", type=int, default=4)
+    parser.add_argument("--self-output-flag",
+                        default=str(Path.home() / ".dsh" / "dsh-chatting-pet" / "voice" / "speaking.flag"))
     parser.add_argument("--session-id", default="pet:main")
     parser.add_argument("--host", default=os.environ.get("CHUBBYFISH_OBSERVATION_HOST",
                                                           "http://127.0.0.1:8767"))
