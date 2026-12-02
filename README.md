@@ -156,6 +156,21 @@ content.affect_fusion
 content.text = "表情：...；语气：...；综合：..."
 ```
 
+显式采集：
+
+```text
+http://127.0.0.1:8770/
+  拍一帧
+  录 3 秒
+  都来
+```
+
+```http
+POST /v1/capture  {"session_id":"mao","mode":"face","seconds":3}
+```
+
+临时媒体分析后删除。详见 `docs/capture.md`。
+
 本地状态面板：
 
 ```text
@@ -280,7 +295,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：25 个测试。
+当前：27 个测试。
 
 ## 8. 目录
 

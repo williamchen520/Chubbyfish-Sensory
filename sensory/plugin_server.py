@@ -11,14 +11,17 @@ import argparse
 import json
 import os
 import secrets
+import shutil
+import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 import urllib.parse
 from typing import Any, Dict, Optional
 
-from . import adapter, asr, capabilities
+from . import adapter, asr, audio, capabilities, vision
 from .consent import ConsentError, ConsentManager
 from .store import SensoryStore
 
@@ -111,6 +114,52 @@ class SensoryPlugin:
         finally:
             store.close()
 
+    def capture(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        if self.paused.is_set():
+            raise PluginPaused("sensory plugin is paused")
+        session_id = str(payload.get("session_id") or "")
+        if not session_id:
+            raise ValueError("session_id is required")
+        mode = str(payload.get("mode") or "face")
+        if mode not in ("face", "voice", "both"):
+            raise ValueError("mode must be face, voice or both")
+        seconds = max(1.0, min(10.0, float(payload.get("seconds", 3.0))))
+        self.media_root.mkdir(parents=True, exist_ok=True)
+        store = self._store()
+        try:
+            consent = ConsentManager(store)
+            consent.require("identity")
+            if mode in ("face", "both"):
+                consent.require("vision")
+            if mode in ("voice", "both"):
+                consent.require("audio")
+        finally:
+            store.close()
+        image_path = ""
+        wav_path = ""
+        try:
+            if mode in ("face", "both"):
+                image_path = vision.capture_camera(0, out_dir=str(self.media_root))
+            if mode in ("voice", "both"):
+                raw = audio.record_microphone(seconds)
+                wav_path = str(self.media_root / f"capture-{int(time.time() * 1000)}.wav")
+                shutil.move(raw, wav_path)
+            result = self.observe({
+                "session_id": session_id,
+                "image": image_path or None,
+                "wav": wav_path or None,
+                "transcript": payload.get("transcript", ""),
+                "local_asr": payload.get("local_asr", False),
+                "asr_model": payload.get("asr_model", "tiny"),
+            })
+            result["captured"] = {"mode": mode, "image": bool(image_path),
+                                  "wav": bool(wav_path), "seconds": seconds}
+            return result
+        finally:
+            for path in (image_path, wav_path):
+                if path:
+                    Path(path).unlink(missing_ok=True)
+
     def observe(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         if self.paused.is_set():
             raise PluginPaused("sensory plugin is paused")
@@ -151,6 +200,10 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #334155;
 <h1>Sensory World</h1><p id="status">loading...</p>
 <div class="card"><button class="bad" onclick="act('/v1/pause')">暂停</button>
 <button class="good" onclick="act('/v1/resume')">恢复</button></div>
+<div class="card"><h3>显式采集</h3>
+<button onclick="capture('face')">拍一帧</button>
+<button onclick="capture('voice')">录 3 秒</button>
+<button onclick="capture('both')">都来</button></div>
 <div class="card" id="consent"></div>
 <div class="card"><h3>最近观察</h3><table><thead><tr><th>时间</th><th>模态</th><th>人</th><th>文本</th><th></th></tr></thead><tbody id="obs"></tbody></table></div>
 <script>
@@ -160,6 +213,7 @@ async function api(path,opt={}){let r=await fetch(path,{...opt,headers:{'content
 if(r.status===401){token=prompt('token')||'';sessionStorage.setItem('sensory_token',token);return api(path,opt)}
 return r.json()}
 async function act(path){await api(path,{method:'POST',body:'{}'});refresh()}
+async function capture(mode){try{let r=await api('/v1/capture',{method:'POST',body:JSON.stringify({session_id:'dashboard',mode:mode,seconds:3})});if(!r.ok)throw new Error(r.error||'capture failed');alert('captured: '+mode)}catch(e){alert(e.message)}refresh()}
 async function refresh(){let s=await api('/v1/status');document.getElementById('status').textContent=(s.paused?'PAUSED':'ACTIVE')+' · capture='+s.capture_active;
 document.getElementById('consent').textContent='consent: '+JSON.stringify((s.consents||[]).map(c=>c.scope+'='+c.mode));
 let body=document.getElementById('obs');body.innerHTML='';(s.recent_observations||[]).forEach(o=>{let tr=document.createElement('tr');
@@ -230,7 +284,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(401, {"error": "unauthorized"})
             return
         try:
-            if self.path == "/v1/observe":
+            if self.path == "/v1/capture":
+                self._send(200, self.plugin.capture(self._body()))
+            elif self.path == "/v1/observe":
                 self._send(200, self.plugin.observe(self._body()))
             elif self.path == "/v1/pause":
                 self._send(200, self.plugin.pause())

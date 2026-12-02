@@ -56,6 +56,15 @@ POST /v1/observe
 
 只允许 `--media-root` 内的文件。
 
+显式采集：
+
+```http
+POST /v1/capture
+{"session_id":"mao","mode":"face","seconds":3}
+```
+
+临时文件分析后删除。详见 `docs/capture.md`。
+
 ## 4. 认证
 
 插件自身：

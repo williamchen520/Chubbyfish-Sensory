@@ -3,6 +3,7 @@ import tempfile
 import threading
 import unittest
 import urllib.request
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -87,6 +88,37 @@ class PluginServerTest(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+    def test_capture_requires_consent(self):
+        with tempfile.TemporaryDirectory() as td:
+            plugin = SensoryPlugin(str(Path(td) / "s.db"), td, "http://127.0.0.1:1")
+            with self.assertRaises(Exception):
+                plugin.capture({"session_id": "s", "mode": "face"})
+
+    def test_capture_face_is_temporary(self):
+        host = ThreadingHTTPServer(("127.0.0.1", 0), _Host)
+        threading.Thread(target=host.serve_forever, daemon=True).start()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db = str(root / "s.db")
+            store = SensoryStore(db)
+            consent = ConsentManager(store)
+            for scope in ("identity", "vision", "audio"):
+                consent.set(scope, "explicit")
+            store.close()
+            plugin = SensoryPlugin(db, str(root), f"http://127.0.0.1:{host.server_address[1]}")
+
+            def fake_capture(index=0, out_dir=None):
+                path = Path(out_dir) / "frame.jpg"
+                Image.fromarray(data.astronaut()).save(path)
+                return str(path)
+
+            with mock.patch("sensory.plugin_server.vision.capture_camera", side_effect=fake_capture):
+                result = plugin.capture({"session_id": "s", "mode": "face"})
+            self.assertTrue(result["captured"]["image"])
+            self.assertFalse((root / "frame.jpg").exists())
+        host.shutdown()
+        host.server_close()
 
     def test_observe_posts_to_host(self):
         host = ThreadingHTTPServer(("127.0.0.1", 0), _Host)
