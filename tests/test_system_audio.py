@@ -49,8 +49,9 @@ class SystemAudioTest(unittest.TestCase):
         self.assertEqual(row["urgency"], 0.2)
 
     def test_novelty_decreases_for_repeat(self):
-        first = system_audio.observation("nova-unique-xyz")
-        second = system_audio.observation("nova-unique-xyz")
+        unique = "nova-" + str(__import__("time").time_ns())
+        first = system_audio.observation(unique)
+        second = system_audio.observation(unique)
         self.assertEqual(first["novelty"], 0.8)
         self.assertEqual(second["novelty"], 0.2)
 

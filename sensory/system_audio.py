@@ -12,6 +12,7 @@ deleted after transcription.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import tempfile
@@ -24,16 +25,36 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
-_RECENT_TEXTS = []
+_NOVELTY_FILE = Path(os.environ.get(
+    "CHUBBYFISH_NOVELTY_FILE",
+    str(Path.home() / ".dsh" / "chubbyfish" / "observation-novelty.json"),
+))
+_NOVELTY_TTL = 24 * 60 * 60
+_NOVELTY_MAX = 500
 
 
 def novelty_for(text: str) -> float:
     key = " ".join(str(text or "").split()).casefold()
     if not key:
         return 0.5
-    seen = key in _RECENT_TEXTS
-    _RECENT_TEXTS.append(key)
-    del _RECENT_TEXTS[:-200]
+    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()
+    keys = {}
+    try:
+        keys = json.loads(_NOVELTY_FILE.read_text(encoding="utf-8")).get("keys") or {}
+    except (OSError, ValueError):
+        keys = {}
+    now = int(time.time())
+    keys = {k: int(v) for k, v in keys.items() if now - int(v) < _NOVELTY_TTL}
+    seen = digest in keys
+    keys[digest] = now
+    try:
+        _NOVELTY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        ordered = dict(sorted(keys.items(), key=lambda item: item[1], reverse=True)[:_NOVELTY_MAX])
+        tmp = _NOVELTY_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"keys": ordered}), encoding="utf-8")
+        os.replace(tmp, _NOVELTY_FILE)
+    except OSError:
+        pass
     return 0.2 if seen else 0.8
 
 
