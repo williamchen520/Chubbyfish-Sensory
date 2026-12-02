@@ -29,7 +29,7 @@
   InsightFace buffalo_s（512 维人脸 embedding）
   Resemblyzer（256 维声纹 embedding）
   语气特征（pitch / energy / rate，numpy）
-  表情弱证据（InsightFace 5 点嘴宽比例）
+  表情弱证据（MediaPipe FaceLandmarker blendshapes）
   opencv-python-headless（摄像头截帧）
   sounddevice（麦克风采集）
 
@@ -240,7 +240,7 @@ sensory/
   cli.py            命令行
   adapter.py        → Chubbyfish observation adapter
   prosody.py        语气/韵律特征
-  expression.py     面部表情弱证据
+  expression.py     MediaPipe 表情弱证据 + fallback
   baseline          个人基线（SQLite baselines）
 tests/
   test_sensory.py

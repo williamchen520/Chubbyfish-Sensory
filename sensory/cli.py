@@ -188,9 +188,12 @@ def cmd_baseline(args) -> int:
             available = [row for row in rows if row.get("available")]
             if not available:
                 raise ValueError("no face detected for expression baseline")
-            mouth = sum(float(row["features"]["mouth_eye_ratio"]) for row in available) / len(available)
-            store.set_baseline(Baseline(person.person_id, "expression",
-                                        {"mouth_eye_ratio": round(mouth, 4)}))
+            mouth = sum(float(row["features"].get("mouth_eye_ratio", 0.0)) for row in available) / len(available)
+            smile = sum(float(row["features"].get("smile", 0.0)) for row in available) / len(available)
+            store.set_baseline(Baseline(person.person_id, "expression", {
+                "mouth_eye_ratio": round(mouth, 4),
+                "smile": round(smile, 4),
+            }))
         _json({"ok": True, "person": person.to_dict(),
                "prosody": (store.get_baseline(person.person_id, "prosody").to_dict()
                            if store.get_baseline(person.person_id, "prosody") else None),

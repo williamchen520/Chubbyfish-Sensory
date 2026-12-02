@@ -11,3 +11,6 @@ recordings/
 *.jpg
 *.jpeg
 !docs/assets/*.png
+
+# local face landmarker model
+models/

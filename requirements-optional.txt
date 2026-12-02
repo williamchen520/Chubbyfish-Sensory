@@ -14,3 +14,6 @@ resemblyzer>=0.1.4
 # ASR is intentionally external; examples:
 #   faster-whisper
 #   whisper.cpp
+
+# Face landmarks / blendshapes
+mediapipe>=1.2.3
