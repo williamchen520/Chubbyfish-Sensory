@@ -119,6 +119,31 @@ def describe_image(path: str | Path) -> VisualDescriptor:
         image.close()
 
 
+def capture_camera_sequence(count: int = 6, interval_s: float = 0.35,
+                           index: int = 0, out_dir: Optional[str] = None):
+    try:
+        import cv2  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError("camera capture requires opencv-python") from exc
+    import time
+    target_dir = Path(out_dir) if out_dir else Path(tempfile.mkdtemp(prefix="sensory-liveness-"))
+    target_dir.mkdir(parents=True, exist_ok=True)
+    camera = cv2.VideoCapture(index)
+    paths = []
+    try:
+        for i in range(max(1, int(count))):
+            ok, frame = camera.read()
+            if not ok:
+                raise RuntimeError("camera returned no frame")
+            path = target_dir / f"liveness-{int(time.time() * 1000)}-{i}.jpg"
+            cv2.imwrite(str(path), frame)
+            paths.append(str(path))
+            time.sleep(max(0.0, float(interval_s)))
+        return paths
+    finally:
+        camera.release()
+
+
 def capture_camera(index: int = 0, out_dir: Optional[str] = None) -> str:
     """Capture one frame if OpenCV is installed; caller must delete the file."""
     try:

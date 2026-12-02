@@ -21,7 +21,7 @@ from types import SimpleNamespace
 import urllib.parse
 from typing import Any, Dict, Optional
 
-from . import adapter, asr, audio, capabilities, vision
+from . import adapter, asr, audio, capabilities, expression, liveness, vision
 from .consent import ConsentError, ConsentManager
 from .store import SensoryStore
 
@@ -160,6 +160,32 @@ class SensoryPlugin:
                 if path:
                     Path(path).unlink(missing_ok=True)
 
+    def liveness_check(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        if self.paused.is_set():
+            raise PluginPaused("sensory plugin is paused")
+        store = self._store()
+        try:
+            consent = ConsentManager(store)
+            consent.require("identity")
+            consent.require("vision")
+        finally:
+            store.close()
+        self.media_root.mkdir(parents=True, exist_ok=True)
+        paths = []
+        try:
+            paths = vision.capture_camera_sequence(
+                count=int(payload.get("frames", 6)),
+                interval_s=float(payload.get("interval", 0.35)),
+                out_dir=str(self.media_root),
+            )
+            rows = [expression.analyze_image(path) for path in paths]
+            result = liveness.assess_blinks(rows)
+            return {"ok": True, "liveness": result, "frames": len(rows),
+                    "summary": liveness.summary(result)}
+        finally:
+            for path in paths:
+                Path(path).unlink(missing_ok=True)
+
     def observe(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         if self.paused.is_set():
             raise PluginPaused("sensory plugin is paused")
@@ -203,7 +229,8 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #334155;
 <div class="card"><h3>显式采集</h3>
 <button onclick="capture('face')">拍一帧</button>
 <button onclick="capture('voice')">录 3 秒</button>
-<button onclick="capture('both')">都来</button></div>
+<button onclick="capture('both')">都来</button>
+<button onclick="liveness()">眨眼活体</button></div>
 <div class="card" id="consent"></div>
 <div class="card"><h3>最近观察</h3><table><thead><tr><th>时间</th><th>模态</th><th>人</th><th>文本</th><th></th></tr></thead><tbody id="obs"></tbody></table></div>
 <script>
@@ -213,6 +240,7 @@ async function api(path,opt={}){let r=await fetch(path,{...opt,headers:{'content
 if(r.status===401){token=prompt('token')||'';sessionStorage.setItem('sensory_token',token);return api(path,opt)}
 return r.json()}
 async function act(path){await api(path,{method:'POST',body:'{}'});refresh()}
+async function liveness(){let r=await api('/v1/liveness',{method:'POST',body:JSON.stringify({})});alert(r.summary||'liveness done');refresh()}
 async function capture(mode){try{let r=await api('/v1/capture',{method:'POST',body:JSON.stringify({session_id:'dashboard',mode:mode,seconds:3})});if(!r.ok)throw new Error(r.error||'capture failed');alert('captured: '+mode)}catch(e){alert(e.message)}refresh()}
 async function refresh(){let s=await api('/v1/status');document.getElementById('status').textContent=(s.paused?'PAUSED':'ACTIVE')+' · capture='+s.capture_active;
 document.getElementById('consent').textContent='consent: '+JSON.stringify((s.consents||[]).map(c=>c.scope+'='+c.mode));
@@ -284,7 +312,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(401, {"error": "unauthorized"})
             return
         try:
-            if self.path == "/v1/capture":
+            if self.path == "/v1/liveness":
+                self._send(200, self.plugin.liveness_check(self._body()))
+            elif self.path == "/v1/capture":
                 self._send(200, self.plugin.capture(self._body()))
             elif self.path == "/v1/observe":
                 self._send(200, self.plugin.observe(self._body()))

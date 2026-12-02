@@ -156,6 +156,14 @@ content.affect_fusion
 content.text = "表情：...；语气：...；综合：..."
 ```
 
+眨眼活体：
+
+```http
+POST /v1/liveness  {"frames":6,"interval":0.35}
+```
+
+输出 `liveness.passed`，只是弱证据，不是安全级 anti-spoof。详见 `docs/liveness.md`。
+
 显式采集：
 
 ```text
@@ -295,7 +303,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：27 个测试。
+当前：30 个测试。
 
 ## 8. 目录
 
