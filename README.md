@@ -120,6 +120,17 @@ python -m sensory.cli fusion `
   --wav D:\path\alice.wav
 ```
 
+建立个人基线：
+
+```powershell
+python -m sensory.cli baseline `
+  --name Alice `
+  --wav D:\path\neutral.wav `
+  --image D:\path\neutral.jpg
+```
+
+基线只保存特征统计量，不保存原始音视频。已知人物时 adapter 会自动使用相对基线。
+
 单独查看语气/表情：
 
 ```powershell
@@ -211,7 +222,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：13 个测试。
+当前：15 个测试。
 
 ## 8. 目录
 
@@ -230,6 +241,7 @@ sensory/
   adapter.py        → Chubbyfish observation adapter
   prosody.py        语气/韵律特征
   expression.py     面部表情弱证据
+  baseline          个人基线（SQLite baselines）
 tests/
   test_sensory.py
 docs/

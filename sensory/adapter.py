@@ -124,9 +124,13 @@ def run(args: argparse.Namespace) -> Dict[str, Any]:
         else:
             raise ValueError("provide --image and/or --wav")
         payload = to_chubbyfish(observation)
-        prosody = (prosody_module.analyze_wav(args.wav)
+        base_p = (store.get_baseline(observation.person_id, "prosody")
+                  if observation.person_id else None)
+        base_e = (store.get_baseline(observation.person_id, "expression")
+                  if observation.person_id else None)
+        prosody = (prosody_module.analyze_wav(args.wav, base_p.features if base_p else None)
                    if args.wav and not getattr(args, "no_prosody", False) else None)
-        face_signal = (expression_module.analyze_image(args.image)
+        face_signal = (expression_module.analyze_image(args.image, base_e.features if base_e else None)
                        if args.image and not getattr(args, "no_expression", False) else None)
         payload = augment(payload, prosody, face_signal, transcript)
         if args.print_only:

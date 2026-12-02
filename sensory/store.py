@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .models import Consent, EmbeddingSample, Observation, Person, now_iso
+from .models import Baseline, Consent, EmbeddingSample, Observation, Person, now_iso
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS persons (
@@ -47,6 +47,13 @@ CREATE TABLE IF NOT EXISTS observations (
     consent TEXT NOT NULL DEFAULT 'explicit',
     untrusted INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS baselines (
+    person_id TEXT NOT NULL REFERENCES persons(person_id) ON DELETE CASCADE,
+    modality TEXT NOT NULL,
+    features TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(person_id, modality)
 );
 CREATE TABLE IF NOT EXISTS consent (
     scope TEXT PRIMARY KEY,
@@ -187,6 +194,33 @@ class SensoryStore:
                 cur = self._conn.execute("DELETE FROM observations")
             self._conn.commit()
             return cur.rowcount
+
+    # -- baselines -------------------------------------------------------
+    def set_baseline(self, baseline: Baseline) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO baselines(person_id, modality, features, updated_at) "
+                "VALUES(?,?,?,?) ON CONFLICT(person_id, modality) DO UPDATE SET "
+                "features=excluded.features, updated_at=excluded.updated_at",
+                (baseline.person_id, baseline.modality,
+                 json.dumps(baseline.features), baseline.updated_at),
+            )
+            self._conn.commit()
+
+    def get_baseline(self, person_id: str, modality: str) -> Optional[Baseline]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM baselines WHERE person_id=? AND modality=?",
+                (person_id, modality),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            features = json.loads(row["features"] or "{}")
+        except json.JSONDecodeError:
+            features = {}
+        return Baseline(person_id=row["person_id"], modality=row["modality"],
+                        features=features, updated_at=row["updated_at"])
 
     # -- consent ---------------------------------------------------------
     def set_consent(self, consent: Consent) -> None:

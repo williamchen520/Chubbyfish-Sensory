@@ -16,7 +16,7 @@ from . import prosody as prosody_module
 from . import vision as vision_module
 from .consent import ConsentError, ConsentManager
 from .identity import IdentityEngine
-from .models import Person, new_id
+from .models import Baseline, Person, new_id
 from .observations import observe_face, observe_fusion, observe_voice
 from .store import SensoryStore
 
@@ -168,6 +168,39 @@ def cmd_listen(args) -> int:
         store.close()
 
 
+def cmd_baseline(args) -> int:
+    store = _store(args)
+    try:
+        consent = ConsentManager(store)
+        consent.require("identity")
+        person = store.find_person(args.name)
+        if person is None:
+            raise ValueError(f"person not found: {args.name}")
+        if args.wav:
+            rows = [prosody_module.analyze_wav(path) for path in args.wav]
+            features = {
+                key: round(float(sum(float(row["features"].get(key, 0.0)) for row in rows) / len(rows)), 4)
+                for key in ("pitch_cv", "energy_cv", "rate_proxy")
+            }
+            store.set_baseline(Baseline(person.person_id, "prosody", features))
+        if args.image:
+            rows = [expression_module.analyze_image(path) for path in args.image]
+            available = [row for row in rows if row.get("available")]
+            if not available:
+                raise ValueError("no face detected for expression baseline")
+            mouth = sum(float(row["features"]["mouth_eye_ratio"]) for row in available) / len(available)
+            store.set_baseline(Baseline(person.person_id, "expression",
+                                        {"mouth_eye_ratio": round(mouth, 4)}))
+        _json({"ok": True, "person": person.to_dict(),
+               "prosody": (store.get_baseline(person.person_id, "prosody").to_dict()
+                           if store.get_baseline(person.person_id, "prosody") else None),
+               "expression": (store.get_baseline(person.person_id, "expression").to_dict()
+                              if store.get_baseline(person.person_id, "expression") else None)})
+        return 0
+    finally:
+        store.close()
+
+
 def cmd_prosody(args) -> int:
     _json(prosody_module.analyze_wav(args.wav))
     return 0
@@ -275,6 +308,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--transcript", default="")
     p.add_argument("--asr-command", default="")
     p.set_defaults(func=cmd_fusion)
+
+    p = sub.add_parser("baseline")
+    p.add_argument("--name", required=True)
+    p.add_argument("--wav", action="append")
+    p.add_argument("--image", action="append")
+    p.set_defaults(func=cmd_baseline)
 
     p = sub.add_parser("prosody")
     p.add_argument("--wav", required=True)

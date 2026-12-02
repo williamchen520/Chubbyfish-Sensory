@@ -8,6 +8,8 @@ import numpy as np
 from PIL import Image
 
 from sensory import expression, prosody
+from sensory.models import Baseline, Person
+from sensory.store import SensoryStore
 from sensory.adapter import augment
 
 
@@ -47,6 +49,41 @@ class ProsodyExpressionTest(unittest.TestCase):
             self.skipTest(row.get("reason", "no face backend"))
         self.assertEqual(row["kind"], "expression")
         self.assertGreaterEqual(row["smile_hint"], 0.0)
+
+    def test_store_baseline_and_relative_hints(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            store = SensoryStore(root / "s.db")
+            try:
+                store.add_person(Person(person_id="p1", display_name="Alice"))
+                store.set_baseline(Baseline("p1", "prosody", {
+                    "pitch_cv": 0.1, "energy_cv": 0.5, "rate_proxy": 1.0,
+                }))
+                base = store.get_baseline("p1", "prosody")
+                self.assertEqual(base.features["pitch_cv"], 0.1)
+                wav = root / "tone.wav"
+                make_wav(wav)
+                row = prosody.analyze_wav(wav, base.features)
+                self.assertTrue(row["baseline_used"])
+                self.assertIn("baseline_delta", row)
+            finally:
+                store.close()
+
+    def test_cli_baseline(self):
+        from sensory import cli
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db = str(root / "s.db")
+            store = SensoryStore(db)
+            store.add_person(Person(person_id="p1", display_name="Alice"))
+            store.close()
+            wav = root / "tone.wav"
+            make_wav(wav)
+            self.assertEqual(cli.main(["--db", db, "consent", "--scope", "identity",
+                                       "--mode", "explicit"]), 0)
+            out = []
+            code = cli.main(["--db", db, "baseline", "--name", "Alice", "--wav", str(wav)])
+            self.assertEqual(code, 0)
 
     def test_adapter_augment_adds_text(self):
         payload = {"content": {"transcript": "你好"}}

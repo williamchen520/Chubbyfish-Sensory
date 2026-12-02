@@ -111,6 +111,22 @@ class Observation:
 
 
 @dataclass
+class Baseline:
+    person_id: str
+    modality: str                 # prosody | expression
+    features: Dict[str, float]
+    updated_at: str = field(default_factory=now_iso)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "person_id": self.person_id,
+            "modality": self.modality,
+            "features": dict(self.features),
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass
 class Consent:
     scope: str                    # audio | vision | identity
     mode: str = "off"             # off | ptt | explicit | ambient

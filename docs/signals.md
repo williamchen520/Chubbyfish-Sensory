@@ -116,3 +116,8 @@ person-specific baseline
 prosody + text sentiment
 calibration / ECE
 ```
+
+
+## 8. 个人基线
+
+`baseline` 表保存 prosody/expression 的特征统计量。已知人物时 adapter 自动使用相对基线，未知人物回退群体阈值。详见 `docs/baseline.md`。

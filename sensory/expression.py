@@ -41,7 +41,7 @@ def _app():
         return None
 
 
-def analyze_image(path: str | Path) -> Dict[str, Any]:
+def analyze_image(path: str | Path, baseline: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     app = _app()
     if app is None:
         return {"available": False, "kind": "expression", "reason": _ERROR or "insightface unavailable"}
@@ -63,7 +63,13 @@ def analyze_image(path: str | Path) -> Dict[str, Any]:
             return {"available": False, "kind": "expression", "reason": "invalid landmarks"}
         mouth_eye = mouth_width / eye_dist
         mouth_face = mouth_width / face_width
-        smile = _clamp((mouth_eye - 0.95) / 0.35)
+        if baseline:
+            base = float(baseline.get("mouth_eye_ratio", 0.95))
+            delta = mouth_eye - base
+            smile = _clamp(0.5 + delta * 2.2)
+        else:
+            delta = mouth_eye - 0.95
+            smile = _clamp(delta / 0.35)
         quality = _clamp(face_width / max(1.0, frame.shape[1]) * 2.0, 0.2, 0.9)
         return {
             "available": True,
@@ -78,6 +84,8 @@ def analyze_image(path: str | Path) -> Dict[str, Any]:
             "expression_hint": "smile" if smile >= 0.55 else "neutral",
             "confidence": round(_clamp(0.25 + 0.25 * quality, 0.2, 0.5), 3),
             "quality": round(quality, 3),
+            "baseline_used": bool(baseline),
+            "baseline_delta": {"mouth_eye_ratio": round(delta, 4)},
             "notes": ["5-keypoint heuristic; not AU detection", "not an emotion ground truth"],
         }
     except Exception as exc:

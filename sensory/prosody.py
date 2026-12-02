@@ -8,7 +8,7 @@ features and weak hints with explicit confidence.  It must not be described as
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -44,7 +44,7 @@ def _pitch(frame: np.ndarray, rate: int) -> float:
     return rate / lag
 
 
-def analyze_wav(path: str | Path) -> Dict[str, Any]:
+def analyze_wav(path: str | Path, baseline: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     samples, rate = read_wav(path)
     if len(samples) < rate * 0.2:
         raise ValueError("audio too short for prosody")
@@ -79,12 +79,24 @@ def analyze_wav(path: str | Path) -> Dict[str, Any]:
     centroid = float(np.mean(centroids)) if centroids else 0.0
     rate_proxy = len(segments) / max(0.1, speech_seconds or duration)
     # These are weak, uncalibrated hints; valence is deliberately not claimed.
-    tension = _clamp(0.5 + 0.25 * ((pitch_cv - 0.15) / 0.35)
-                     + 0.15 * ((e_cv - 0.6) / 0.6))
-    arousal = _clamp(0.45 + 0.2 * ((e_cv - 0.6) / 0.6)
-                     + 0.2 * ((pitch_cv - 0.15) / 0.35)
-                     + 0.1 * ((rate_proxy - 2.0) / 4.0))
-    confidence = _clamp(0.25 + 0.3 * speech_ratio + 0.1 * min(1.0, len(pitches) / 50), 0.15, 0.55)
+    if baseline:
+        base_pitch = max(0.02, float(baseline.get("pitch_cv", 0.15)))
+        base_energy = max(0.1, float(baseline.get("energy_cv", 0.6)))
+        base_rate = float(baseline.get("rate_proxy", 2.0))
+        z_pitch = (pitch_cv - base_pitch) / max(0.05, base_pitch * 0.6)
+        z_energy = (e_cv - base_energy) / max(0.1, base_energy * 0.6)
+        z_rate = (rate_proxy - base_rate) / 2.0
+        tension = _clamp(0.5 + 0.22 * z_pitch + 0.18 * z_energy)
+        arousal = _clamp(0.5 + 0.15 * z_energy + 0.2 * z_pitch + 0.1 * z_rate)
+        confidence = _clamp(0.32 + 0.3 * speech_ratio + 0.1 * min(1.0, len(pitches) / 50), 0.2, 0.62)
+    else:
+        z_pitch = z_energy = z_rate = 0.0
+        tension = _clamp(0.5 + 0.25 * ((pitch_cv - 0.15) / 0.35)
+                         + 0.15 * ((e_cv - 0.6) / 0.6))
+        arousal = _clamp(0.45 + 0.2 * ((e_cv - 0.6) / 0.6)
+                         + 0.2 * ((pitch_cv - 0.15) / 0.35)
+                         + 0.1 * ((rate_proxy - 2.0) / 4.0))
+        confidence = _clamp(0.25 + 0.3 * speech_ratio + 0.1 * min(1.0, len(pitches) / 50), 0.15, 0.55)
     return {
         "available": True,
         "kind": "prosody",
@@ -106,6 +118,12 @@ def analyze_wav(path: str | Path) -> Dict[str, Any]:
         "valence_hint": 0.0,
         "confidence": round(confidence, 3),
         "quality": round(confidence, 3),
+        "baseline_used": bool(baseline),
+        "baseline_delta": {
+            "pitch_cv_z": round(z_pitch, 3),
+            "energy_cv_z": round(z_energy, 3),
+            "rate_z": round(z_rate, 3),
+        },
         "notes": [
             "hints are not emotion ground truth",
             "valence is not estimated by this backend",
