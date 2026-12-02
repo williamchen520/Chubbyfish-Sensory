@@ -19,6 +19,7 @@
   人物建档
   人脸/声纹样本
   face / voice / fusion 观察
+  语气（prosody）与表情（expression）弱证据
   未知与冲突处理
   consent 开关
   SQLite 本地存储
@@ -27,6 +28,8 @@
 本机已安装：
   InsightFace buffalo_s（512 维人脸 embedding）
   Resemblyzer（256 维声纹 embedding）
+  语气特征（pitch / energy / rate，numpy）
+  表情弱证据（InsightFace 5 点嘴宽比例）
   opencv-python-headless（摄像头截帧）
   sounddevice（麦克风采集）
 
@@ -117,6 +120,13 @@ python -m sensory.cli fusion `
   --wav D:\path\alice.wav
 ```
 
+单独查看语气/表情：
+
+```powershell
+python -m sensory.cli prosody --wav D:\path\voice.wav
+python -m sensory.cli expression --image D:\path\face.jpg
+```
+
 发送到 Chubbyfish observation host：
 
 ```powershell
@@ -201,7 +211,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：10 个测试。
+当前：13 个测试。
 
 ## 8. 目录
 
@@ -218,6 +228,8 @@ sensory/
   observations.py   生成观察
   cli.py            命令行
   adapter.py        → Chubbyfish observation adapter
+  prosody.py        语气/韵律特征
+  expression.py     面部表情弱证据
 tests/
   test_sensory.py
 docs/

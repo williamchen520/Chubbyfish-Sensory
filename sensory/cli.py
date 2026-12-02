@@ -11,6 +11,8 @@ from typing import Any, Dict, List, Optional
 
 from . import audio as audio_module
 from . import capabilities as capabilities_module
+from . import expression as expression_module
+from . import prosody as prosody_module
 from . import vision as vision_module
 from .consent import ConsentError, ConsentManager
 from .identity import IdentityEngine
@@ -166,6 +168,16 @@ def cmd_listen(args) -> int:
         store.close()
 
 
+def cmd_prosody(args) -> int:
+    _json(prosody_module.analyze_wav(args.wav))
+    return 0
+
+
+def cmd_expression(args) -> int:
+    _json(expression_module.analyze_image(args.image))
+    return 0
+
+
 def cmd_doctor(args) -> int:
     _json(capabilities_module.backend_status())
     return 0
@@ -263,6 +275,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--transcript", default="")
     p.add_argument("--asr-command", default="")
     p.set_defaults(func=cmd_fusion)
+
+    p = sub.add_parser("prosody")
+    p.add_argument("--wav", required=True)
+    p.set_defaults(func=cmd_prosody)
+
+    p = sub.add_parser("expression")
+    p.add_argument("--image", required=True)
+    p.set_defaults(func=cmd_expression)
 
     p = sub.add_parser("listen")
     p.add_argument("--seconds", type=float, default=3.0)

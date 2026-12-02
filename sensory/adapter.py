@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from . import audio as audio_module
+from . import expression as expression_module
+from . import prosody as prosody_module
 from . import vision as vision_module
 from .consent import ConsentManager
 from .identity import IdentityEngine
@@ -52,6 +54,25 @@ def to_chubbyfish(observation: Observation) -> Dict[str, Any]:
         "retention": "ephemeral",
         "untrusted": True,
     }
+
+
+def augment(payload: Dict[str, Any], prosody: Optional[Dict[str, Any]] = None,
+            expression: Optional[Dict[str, Any]] = None,
+            transcript: str = "") -> Dict[str, Any]:
+    content = dict(payload.get("content") or {})
+    lines = []
+    if expression and expression.get("available"):
+        content["expression"] = expression
+        lines.append(expression_module.summary(expression))
+    if prosody and prosody.get("available"):
+        content["prosody"] = prosody
+        lines.append(prosody_module.summary(prosody))
+    if transcript:
+        lines.append("说：" + str(transcript)[:300])
+    if lines:
+        content["text"] = "；".join(lines)
+    payload["content"] = content
+    return payload
 
 
 def post_observation(host: str, session_id: str, observation: Dict[str, Any],
@@ -103,6 +124,11 @@ def run(args: argparse.Namespace) -> Dict[str, Any]:
         else:
             raise ValueError("provide --image and/or --wav")
         payload = to_chubbyfish(observation)
+        prosody = (prosody_module.analyze_wav(args.wav)
+                   if args.wav and not getattr(args, "no_prosody", False) else None)
+        face_signal = (expression_module.analyze_image(args.image)
+                       if args.image and not getattr(args, "no_expression", False) else None)
+        payload = augment(payload, prosody, face_signal, transcript)
         if args.print_only:
             return {"ok": True, "printed": True, "observation": payload}
         result = post_observation(args.host, args.session_id, payload, args.token)
@@ -123,6 +149,8 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--transcript", default="")
     parser.add_argument("--asr-command", default="")
     parser.add_argument("--print-only", action="store_true")
+    parser.add_argument("--no-prosody", action="store_true")
+    parser.add_argument("--no-expression", action="store_true")
     args = parser.parse_args(argv)
     args.token = _token(args.token_file) if not args.token else args.token
     try:
