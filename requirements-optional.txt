@@ -1,6 +1,16 @@
-﻿# Optional backends. Core works without these, using fallback descriptors.
-face_recognition>=1.3.0
-opencv-python-headless>=4.9.0
+﻿# Optional real backends. Core works without these, using fallback descriptors.
+
+# Vision: real face detection + ArcFace embedding
+insightface>=0.7.3
+onnxruntime>=1.17
+opencv-python-headless>=4.9,<5
+
+# Audio: microphone capture + speaker embedding
 sounddevice>=0.4.6
-# Optional ASR examples are external commands; install one separately if needed.
-# faster-whisper>=1.0.0
+resemblyzer>=0.1.4
+# resemblyzer depends on torch; install a CPU wheel if needed:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+# ASR is intentionally external; examples:
+#   faster-whisper
+#   whisper.cpp

@@ -105,8 +105,9 @@ class SensoryTest(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(cli.main(["doctor"]), 0)
-        self.assertIn('"backend": "image-fallback"', out.getvalue())
-        self.assertIn('"backend": "spectral-fallback"', out.getvalue())
+        self.assertIn('"backend":', out.getvalue())
+        self.assertIn('"insightface":', out.getvalue())
+        self.assertIn('"resemblyzer":', out.getvalue())
 
     def test_fusion_conflict_is_unknown(self):
         self.store.add_person(Person(person_id="p1", display_name="Alice"))

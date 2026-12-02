@@ -129,6 +129,25 @@ def spectral_descriptor(samples: np.ndarray, rate: int = TARGET_RATE) -> List[fl
     return normalize(vector.tolist())
 
 
+_RESEMBLYZER = None
+
+
+def _resemblyzer_vector(path: str | Path) -> List[float]:
+    global _RESEMBLYZER
+    try:
+        from resemblyzer import VoiceEncoder, preprocess_wav  # type: ignore
+    except ImportError:
+        return []
+    try:
+        if _RESEMBLYZER is None:
+            _RESEMBLYZER = VoiceEncoder()
+        wav = preprocess_wav(Path(path))
+        vector = _RESEMBLYZER.embed_utterance(wav)
+        return normalize([float(x) for x in vector])
+    except Exception:
+        return []
+
+
 def describe_wav(path: str | Path) -> Dict[str, Any]:
     samples, rate = read_wav(path)
     segments = vad_segments(samples, rate)
@@ -137,16 +156,22 @@ def describe_wav(path: str | Path) -> Dict[str, Any]:
         speech = np.concatenate([
             samples[int(start * rate):int(end * rate)] for start, end in segments
         ])
-    vector = spectral_descriptor(speech, rate)
-    if not vector:
-        raise ValueError("audio is too short or silent")
     duration = len(samples) / float(rate or TARGET_RATE)
     speech_seconds = sum(end - start for start, end in segments)
     ratio = speech_seconds / duration if duration else 0.0
+    vector = _resemblyzer_vector(path)
+    backend = "resemblyzer"
+    quality = 0.85
+    if not vector:
+        vector = spectral_descriptor(speech, rate)
+        backend = "spectral-fallback"
+        quality = round(min(0.55, 0.25 + ratio * 0.3), 4)
+    if not vector:
+        raise ValueError("audio is too short or silent")
     return {
         "vector": vector,
-        "backend": "spectral-fallback",
-        "quality": round(min(0.55, 0.25 + ratio * 0.3), 4),
+        "backend": backend,
+        "quality": quality,
         "duration_s": round(duration, 3),
         "speech_ratio": round(ratio, 3),
         "segments": [[round(s, 2), round(e, 2)] for s, e in segments],

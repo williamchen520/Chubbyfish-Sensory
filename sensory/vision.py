@@ -7,6 +7,7 @@ NOT face recognition and is marked as such in every result.
 
 from __future__ import annotations
 
+import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,12 +50,53 @@ def _fallback_descriptor(image: Image.Image) -> VisualDescriptor:
                             quality=0.25, width=width, height=height)
 
 
+_INSIGHT_APP = None
+_INSIGHT_ERROR = ""
+
+
+def _insight_face(path: Path) -> Optional[VisualDescriptor]:
+    global _INSIGHT_APP, _INSIGHT_ERROR
+    try:
+        import cv2  # type: ignore
+        from insightface.app import FaceAnalysis  # type: ignore
+    except ImportError:
+        return None
+    try:
+        if _INSIGHT_APP is None:
+            model = os.environ.get("SENSORY_INSIGHTFACE_MODEL", "buffalo_s")
+            _INSIGHT_APP = FaceAnalysis(name=model, providers=["CPUExecutionProvider"])
+            _INSIGHT_APP.prepare(ctx_id=-1, det_size=(640, 640))
+        frame = cv2.imread(str(path))
+        if frame is None:
+            return None
+        faces = _INSIGHT_APP.get(frame)
+        if not faces:
+            return None
+        face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+        vector = getattr(face, "normed_embedding", None)
+        if vector is None:
+            return None
+        return VisualDescriptor(
+            vector=normalize([float(x) for x in vector]),
+            backend=f"insightface:{os.environ.get('SENSORY_INSIGHTFACE_MODEL', 'buffalo_s')}",
+            quality=0.95,
+            width=int(frame.shape[1]),
+            height=int(frame.shape[0]),
+        )
+    except Exception as exc:
+        _INSIGHT_ERROR = str(exc)[:200]
+        return None
+
+
 def describe_image(path: str | Path) -> VisualDescriptor:
     image_path = Path(path)
     if not image_path.exists():
         raise FileNotFoundError(image_path)
     image = Image.open(image_path)
     try:
+        insight = _insight_face(image_path)
+        if insight is not None:
+            return insight
         try:
             import face_recognition  # type: ignore
 

@@ -3,7 +3,7 @@
 独立的声音 / 视觉 / 人物识别实验世界。
 
 **它不连接 Chubbyfish，也不连接 Mao。**  
-没有网络调用，没有云端上传，没有共享数据库。
+运行时不上传，没有云端识别，没有共享数据库。模型首次下载除外。
 
 ```text
 麦克风 / 摄像头 / WAV / 图片
@@ -24,18 +24,21 @@
   SQLite 本地存储
   CLI
 
-可选后端：
-  face_recognition（真实人脸 embedding）
-  sounddevice（麦克风采集）
+本机已安装：
+  InsightFace buffalo_s（512 维人脸 embedding）
+  Resemblyzer（256 维声纹 embedding）
   opencv-python-headless（摄像头截帧）
-  外部 ASR 命令（whisper 等）
+  sounddevice（麦克风采集）
 
-内置 fallback：
+尚未内置：
+  本地 ASR（通过 --asr-command 接外部命令）
+
+仍保留 fallback：
   image-fallback（图像描述子，不是人脸识别）
   spectral-fallback（频谱描述子，不是生产声纹）
 ```
 
-fallback 只用于打通链路和测试，不应作为真实人物识别依据。
+fallback 只在真实模型不可用或检测不到人脸时兜底，不应作为真实人物识别依据。
 
 ## 2. 安装
 

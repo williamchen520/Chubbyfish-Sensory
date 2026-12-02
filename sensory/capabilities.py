@@ -12,25 +12,30 @@ def _has(name: str) -> bool:
 
 def backend_status() -> Dict[str, Any]:
     face_model = _has("face_recognition")
+    insightface = _has("insightface")
     camera = _has("cv2")
     mic = _has("sounddevice")
+    resemblyzer = _has("resemblyzer")
     return {
         "vision": {
-            "backend": "face_recognition" if face_model else "image-fallback",
+            "backend": ("insightface" if insightface else
+                        ("face_recognition" if face_model else "image-fallback")),
+            "insightface": insightface,
             "face_recognition": face_model,
             "opencv_camera": camera,
-            "production_ready": face_model,
+            "production_ready": bool(face_model or insightface),
         },
         "audio": {
-            "backend": "spectral-fallback",
+            "backend": "resemblyzer" if resemblyzer else "spectral-fallback",
+            "resemblyzer": resemblyzer,
             "microphone": mic,
-            "production_ready": False,
+            "production_ready": resemblyzer,
             "asr": "external-command",
         },
         "storage": {"sqlite": True},
         "notes": [
-            "image-fallback is an image descriptor, not face recognition",
-            "spectral-fallback is a spectral descriptor, not speaker identification",
-            "install requirements-optional.txt for camera/microphone support",
+            "InsightFace and Resemblyzer run locally; models are cached outside the repo",
+            "image-fallback and spectral-fallback remain for missing models or no-face images",
+            "ASR is external; pass a local command to hear/listen",
         ],
     }
