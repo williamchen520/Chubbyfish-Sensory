@@ -117,6 +117,22 @@ python -m sensory.cli fusion `
   --wav D:\path\alice.wav
 ```
 
+发送到 Chubbyfish observation host：
+
+```powershell
+python -m sensory.adapter `
+  --db sensory.db `
+  --host http://127.0.0.1:8767 `
+  --session-id mao `
+  --image D:\path\alice.jpg
+```
+
+只打印，不发送：
+
+```powershell
+python -m sensory.adapter ... --print-only
+```
+
 查看：
 
 ```powershell
@@ -185,7 +201,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：8 个测试。
+当前：10 个测试。
 
 ## 8. 目录
 
@@ -201,6 +217,7 @@ sensory/
   identity.py       face/voice 匹配 + 融合
   observations.py   生成观察
   cli.py            命令行
+  adapter.py        → Chubbyfish observation adapter
 tests/
   test_sensory.py
 docs/

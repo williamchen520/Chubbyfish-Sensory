@@ -1,0 +1,138 @@
+"""Sensory World → Chubbyfish observation adapter.
+
+This is an explicit bridge, not an automatic integration:
+* it converts a Sensory observation to chubbyfish.observation.v1
+* it posts to the out-of-process observation host
+* it never writes Chubbyfish state
+* it does not map Sensory person_id to a Chubbyfish user_id
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from . import audio as audio_module
+from . import vision as vision_module
+from .consent import ConsentManager
+from .identity import IdentityEngine
+from .models import Observation
+from .observations import observe_face, observe_fusion, observe_voice
+from .store import SensoryStore
+
+SCHEMA = "chubbyfish.observation.v1"
+
+
+def to_chubbyfish(observation: Observation) -> Dict[str, Any]:
+    content = dict(observation.content or {})
+    content["sensory_person_id"] = observation.person_id
+    person = None
+    if observation.person_id:
+        person = {
+            "person_id": observation.person_id,
+            "confidence": round(float(observation.confidence), 4),
+            "unknown": bool(observation.unknown),
+        }
+    return {
+        "schema": SCHEMA,
+        "source": f"sensory.{observation.modality}",
+        "modality": observation.modality,
+        "started_at": observation.started_at,
+        "ended_at": observation.ended_at,
+        "content": content,
+        "person_claim": person,
+        "confidence": round(float(observation.confidence), 4),
+        "salience_hint": round(min(0.9, 0.5 + 0.4 * float(observation.confidence)), 4),
+        "consent": "explicit",
+        "retention": "ephemeral",
+        "untrusted": True,
+    }
+
+
+def post_observation(host: str, session_id: str, observation: Dict[str, Any],
+                     token: str = "") -> Dict[str, Any]:
+    body = json.dumps({
+        "session_id": session_id,
+        "observation": observation,
+    }).encode("utf-8")
+    headers = {"content-type": "application/json"}
+    if token:
+        headers["authorization"] = "Bearer " + token
+    request = urllib.request.Request(
+        host.rstrip("/") + "/v1/observations",
+        data=body, headers=headers, method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _token(path: Optional[str]) -> str:
+    if path:
+        candidate = Path(path).expanduser()
+    else:
+        candidate = Path.home() / ".dsh" / "chubbyfish" / "plugin.token"
+    try:
+        return candidate.read_text(encoding="utf-8").strip()
+    except OSError:
+        return os.environ.get("CHUBBYFISH_PLUGIN_TOKEN", "")
+
+
+def run(args: argparse.Namespace) -> Dict[str, Any]:
+    store = SensoryStore(args.db)
+    try:
+        consent = ConsentManager(store)
+        consent.require("identity")
+        identity = IdentityEngine(store)
+        face = vision_module.describe_image(args.image).to_dict() if args.image else None
+        voice = audio_module.describe_wav(args.wav) if args.wav else None
+        transcript = args.transcript or ""
+        if args.asr_command and args.wav:
+            transcript = audio_module.run_asr(args.wav, args.asr_command)
+        if face and voice:
+            observation = observe_fusion(store, consent, identity, face, voice,
+                                         transcript, temporal_overlap=True)
+        elif face:
+            observation = observe_face(store, consent, identity, face)
+        elif voice:
+            observation = observe_voice(store, consent, identity, voice, transcript)
+        else:
+            raise ValueError("provide --image and/or --wav")
+        payload = to_chubbyfish(observation)
+        if args.print_only:
+            return {"ok": True, "printed": True, "observation": payload}
+        result = post_observation(args.host, args.session_id, payload, args.token)
+        return {"ok": True, "posted": True, "host_result": result, "observation": payload}
+    finally:
+        store.close()
+
+
+def main(argv: Optional[list] = None) -> int:
+    parser = argparse.ArgumentParser(prog="sensory-adapter")
+    parser.add_argument("--db", default="sensory.db")
+    parser.add_argument("--host", default="http://127.0.0.1:8767")
+    parser.add_argument("--session-id", required=True)
+    parser.add_argument("--token", default="")
+    parser.add_argument("--token-file", default="")
+    parser.add_argument("--image")
+    parser.add_argument("--wav")
+    parser.add_argument("--transcript", default="")
+    parser.add_argument("--asr-command", default="")
+    parser.add_argument("--print-only", action="store_true")
+    args = parser.parse_args(argv)
+    args.token = _token(args.token_file) if not args.token else args.token
+    try:
+        result = run(args)
+    except Exception as exc:
+        print(f"adapter failed: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
