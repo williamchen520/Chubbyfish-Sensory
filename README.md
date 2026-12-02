@@ -303,7 +303,7 @@ consent
 python -m unittest discover -s tests -v
 ```
 
-当前：34 个测试。
+当前：35 个测试。
 
 ## 8. 目录
 

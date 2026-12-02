@@ -48,6 +48,12 @@ class SystemAudioTest(unittest.TestCase):
         self.assertFalse(row["requires_response"])
         self.assertEqual(row["urgency"], 0.2)
 
+    def test_novelty_decreases_for_repeat(self):
+        first = system_audio.observation("nova-unique-xyz")
+        second = system_audio.observation("nova-unique-xyz")
+        self.assertEqual(first["novelty"], 0.8)
+        self.assertEqual(second["novelty"], 0.2)
+
     def test_self_output_flag_skips_capture(self):
         with tempfile.TemporaryDirectory() as td:
             flag = Path(td) / "speaking.flag"

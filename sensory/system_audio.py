@@ -24,6 +24,19 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
+_RECENT_TEXTS = []
+
+
+def novelty_for(text: str) -> float:
+    key = " ".join(str(text or "").split()).casefold()
+    if not key:
+        return 0.5
+    seen = key in _RECENT_TEXTS
+    _RECENT_TEXTS.append(key)
+    del _RECENT_TEXTS[:-200]
+    return 0.2 if seen else 0.8
+
+
 class SelfOutputActive(RuntimeError):
     pass
 
@@ -125,7 +138,7 @@ def observation(text: str, seconds: float = 0.0) -> Dict[str, Any]:
         },
         "confidence": 0.6,
         "salience_hint": 0.8,
-        "novelty": 0.5,
+        "novelty": novelty_for(text),
         "urgency": 0.2,
         "stimulus_class": "third_party",
         "speaker": "third_party",
