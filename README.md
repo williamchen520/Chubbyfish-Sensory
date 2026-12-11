@@ -235,6 +235,33 @@ python -m sensory.adapter `
 python -m sensory.adapter ... --print-only
 ```
 
+持续投递模式：
+
+```powershell
+python -m sensory.adapter `
+  --db sensory.db `
+  --host http://127.0.0.1:8767 `
+  --session-id mao `
+  --watch-dir D:\Sensory\capture `
+  --watch-interval 3
+```
+
+外部采集进程持续写入：
+
+```text
+D:\Sensory\capture\latest.jpg
+D:\Sensory\capture\latest.wav
+```
+
+adapter 检测到 image/wav 的 mtime 变化后：
+
+```text
+process -> observation -> POST 8767
+```
+
+adapter 不拥有摄像头/麦克风，不保留原始文件；
+采集与 consent 由外部进程负责。
+
 查看：
 
 ```powershell

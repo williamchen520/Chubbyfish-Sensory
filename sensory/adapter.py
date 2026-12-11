@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -152,6 +153,62 @@ def run(args: argparse.Namespace) -> Dict[str, Any]:
         store.close()
 
 
+_IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
+_AUDIO_SUFFIXES = (".wav",)
+
+
+def _latest(directory: Path, suffixes: tuple[str, ...]) -> Optional[Path]:
+    candidates = [
+        path for path in directory.iterdir()
+        if path.is_file() and path.suffix.lower() in suffixes
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
+def _watch(args: argparse.Namespace) -> int:
+    """Poll a capture directory and post whenever image or wav changes.
+
+    Capture is deliberately external: a camera/audio worker writes
+    ``latest.jpg`` / ``latest.wav`` (or timestamped files).  This adapter never
+    owns the camera or microphone and never retains the raw files.
+    """
+    directory = Path(args.watch_dir)
+    if not directory.is_dir():
+        raise ValueError(f"watch directory not found: {directory}")
+    if args.image or args.wav:
+        raise ValueError("--watch-dir cannot be combined with --image/--wav")
+    last = (None, None)
+    cycles = 0
+    while True:
+        image = _latest(directory, _IMAGE_SUFFIXES)
+        wav = _latest(directory, _AUDIO_SUFFIXES)
+        current = (
+            (str(image), image.stat().st_mtime) if image else None,
+            (str(wav), wav.stat().st_mtime) if wav else None,
+        )
+        if current != last and (image or wav):
+            last = current
+            args.image = str(image) if image else None
+            args.wav = str(wav) if wav else None
+            try:
+                result = run(args)
+                print(json.dumps({
+                    "ok": True,
+                    "image": bool(image),
+                    "wav": bool(wav),
+                    "posted": bool(result.get("posted")),
+                    "host_result": result.get("host_result"),
+                }, ensure_ascii=False), flush=True)
+            except Exception as exc:
+                print(f"watch cycle failed: {exc}", file=sys.stderr, flush=True)
+        cycles += 1
+        if args.watch_cycles and cycles >= args.watch_cycles:
+            return 0
+        time.sleep(max(0.5, float(args.watch_interval)))
+
+
 def main(argv: Optional[list] = None) -> int:
     parser = argparse.ArgumentParser(prog="sensory-adapter")
     parser.add_argument("--db", default="sensory.db")
@@ -168,10 +225,13 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--asr-model", default="tiny")
     parser.add_argument("--no-prosody", action="store_true")
     parser.add_argument("--no-expression", action="store_true")
+    parser.add_argument("--watch-dir", default="")
+    parser.add_argument("--watch-interval", type=float, default=3.0)
+    parser.add_argument("--watch-cycles", type=int, default=0)
     args = parser.parse_args(argv)
     args.token = _token(args.token_file) if not args.token else args.token
     try:
-        result = run(args)
+        result = _watch(args) if args.watch_dir else run(args)
     except Exception as exc:
         print(f"adapter failed: {exc}", file=sys.stderr)
         return 1

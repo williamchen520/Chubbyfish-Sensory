@@ -3,7 +3,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from sensory.adapter import post_observation, to_chubbyfish
+from sensory.adapter import _latest, post_observation, to_chubbyfish
 from sensory.models import Observation
 
 
@@ -71,6 +71,21 @@ class AdapterTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
+
+    def test_latest_capture_file(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            old = root / "old.jpg"
+            new = root / "new.png"
+            old.write_bytes(b"x")
+            new.write_bytes(b"y")
+            old.touch()
+            new.touch()
+            self.assertEqual(_latest(root, (".jpg", ".png")), new)
+            self.assertIsNone(_latest(root, (".wav",)))
+
 
 
 if __name__ == "__main__":
