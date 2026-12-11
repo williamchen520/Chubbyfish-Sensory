@@ -2,7 +2,7 @@
 
 独立的声音 / 视觉 / 人物识别实验世界。
 
-**它不连接 Chubbyfish，也不连接 Mao。**  
+**默认不连接 Chubbyfish；只有显式的 adapter / capture worker 才会投递 observation。**  
 运行时不上传，没有云端识别，没有共享数据库。模型首次下载除外。
 
 ```text
@@ -261,6 +261,40 @@ process -> observation -> POST 8767
 
 adapter 不拥有摄像头/麦克风，不保留原始文件；
 采集与 consent 由外部进程负责。
+
+独立采集 worker：
+
+```powershell
+python -m sensory.capture_worker `
+  --db sensory.db `
+  --out-dir D:\Sensory\capture `
+  --interval 2 `
+  --seconds 1.5
+```
+
+它只写：
+
+```text
+capture\latest.jpg
+capture\latest.wav
+```
+
+不保留历史帧/历史音频。需要先开启：
+
+```text
+consent --scope vision --mode explicit
+consent --scope audio --mode explicit
+```
+
+完整链路：
+
+```text
+capture_worker
+  -> latest.jpg / latest.wav
+  -> adapter --watch-dir
+  -> 8767
+  -> /v1/decide
+```
 
 查看：
 
